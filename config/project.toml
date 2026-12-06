@@ -1,0 +1,52 @@
+[project]
+name = "AgentWeather"
+city = "Karachi"
+country = "Pakistan"
+timezone = "Asia/Karachi"
+latitude = 24.86414
+longitude = 67.07087
+
+[forecast]
+interval_hours = 1
+horizon_hours = 24
+required_check_horizons = [1, 24]
+rain_probability_event_threshold_mm = 0.1
+wind_direction_encoding = "sin_cos"
+
+[sources.weather]
+provider = "NASA POWER Hourly"
+endpoint = "https://power.larc.nasa.gov/api/temporal/hourly/point"
+community = "SB"
+time_standard = "UTC"
+display_timezone = "Asia/Karachi"
+parameters = ["T2M", "RH2M", "WS10M", "WD10M", "PRECTOTCORR", "PS"]
+role = "historical_weather_input_for_forecasting"
+
+[sources.air_quality]
+provider = "OpenAQ v3"
+location_id = 4838122
+sensor_id = 13407059
+parameter = "pm25"
+units = "ug/m3"
+scope = "station_level"
+missing_data_policy = "preserve_gaps"
+
+[aqi]
+standard = "US EPA"
+current_method = "PM2.5 NowCast"
+forecast_method = "convert_predicted_PM2.5_using_US_EPA_breakpoints"
+forecast_label = "hourly_station_level_PM2.5_AQI_estimate"
+
+[models]
+baseline = "naive_last_value"
+candidates = ["SARIMAX", "RandomForest", "LSTM"]
+
+[agents]
+llm_provider = "Groq"
+llm_key_env = "GROQ_API_KEY"
+fallback = "deterministic_rules"
+
+[hopsworks]
+enabled = true
+project_name_env = "HOPSWORKS_PROJECT_NAME"
+api_key_env = "HOPSWORKS_API_KEY"

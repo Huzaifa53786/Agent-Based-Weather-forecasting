@@ -21,6 +21,8 @@ time_standard = "UTC"
 display_timezone = "Asia/Karachi"
 parameters = ["T2M", "RH2M", "WS10M", "WD10M", "PRECTOTCORR", "PS"]
 role = "historical_weather_input_for_forecasting"
+history_start_date = "2023-01-01"
+availability_lag_days = 3
 
 [sources.air_quality]
 provider = "OpenAQ v3"
@@ -30,6 +32,7 @@ parameter = "pm25"
 units = "ug/m3"
 scope = "station_level"
 missing_data_policy = "preserve_gaps"
+history_start_utc = "2025-06-23T00:00:00Z"
 
 [aqi]
 standard = "US EPA"

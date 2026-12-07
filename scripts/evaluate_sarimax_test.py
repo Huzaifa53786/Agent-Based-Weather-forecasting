@@ -199,7 +199,11 @@ def main():
             )
             print(f"{target} pooled test MAE, {model_name}: {pooled_mae:.3f}")
 
-        del result, model
+        artifact_dir = OUTPUT_PATH.parent.parent / "artifacts"
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        model_path = artifact_dir / f"sarimax_{target.lower()}.pkl"
+        result.save(str(model_path), remove_data=False)
+        print(f"Saved {target} SARIMAX state to: {model_path}")
         gc.collect()
 
     metrics = pd.DataFrame(rows)

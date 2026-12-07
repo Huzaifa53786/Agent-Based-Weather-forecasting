@@ -11,3 +11,7 @@ data/processed/*
 !data/processed/.gitkeep
 artifacts/*
 !artifacts/.gitkeep
+
+/reports/random_forest_metrics.csv
+/reports/random_forest_validation_tuning.csv
+/reports/weather_forecast_latest.csv

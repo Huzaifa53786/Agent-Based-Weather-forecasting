@@ -1,0 +1,2 @@
+city,scope,sensor_id,location_id,latest_period_start_utc,latest_available_utc,data_age_hours,status,usable_as_current,last_available_nowcast_pm25_ug_m3,last_available_aqi_estimate,last_available_aqi_category,aqi_standard,method
+Karachi,station_level,13407059,4838122,2026-12-07T04:00:00+00:00,2026-12-07T05:00:00+00:00,0.49,fresh,True,230.96647913475567,312,Hazardous,US EPA 2024 PM2.5 AQI,12_hour_weighted_PM2.5_NowCast

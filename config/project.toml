@@ -35,10 +35,14 @@ missing_data_policy = "preserve_gaps"
 history_start_utc = "2025-06-23T00:00:00Z"
 
 [aqi]
-standard = "US EPA"
-current_method = "PM2.5 NowCast"
-forecast_method = "convert_predicted_PM2.5_using_US_EPA_breakpoints"
-forecast_label = "hourly_station_level_PM2.5_AQI_estimate"
+standard = "US EPA 2024 PM2.5 AQI"
+current_method = "12_hour_weighted_PM2.5_NowCast"
+forecast_method = "rolling_24h_mean_of_forecast_PM2.5_then_US_EPA_breakpoints"
+forecast_label = "rolling_24h_station_level_PM2.5_AQI_estimate"
+nowcast_window_hours = 12
+nowcast_min_valid_in_last_3_hours = 2
+forecast_min_valid_hours_per_24h = 24
+max_input_age_hours = 3
 
 [modeling]
 input_window_hours = 48

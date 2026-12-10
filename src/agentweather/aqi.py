@@ -9,6 +9,7 @@ and the approved pollutant set must be established by the calling pipeline.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from typing import Literal, Sequence
 
@@ -36,6 +37,15 @@ class PollutantWindow:
     unit: str
     averaging_period: AveragingPeriod
     averaging_basis: AveragingBasis
+
+
+@dataclass(frozen=True, slots=True)
+class HourlyConcentration:
+    """One hourly mean, timestamped at the end of its UTC interval."""
+
+    interval_end_utc: datetime
+    concentration: Decimal | None
+    unit: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +78,85 @@ class _Breakpoint:
     concentration_high: Decimal
     index_low: int
     index_high: int
+
+
+def build_pollutant_window(
+    pollutant: Pollutant,
+    hourly_values: Sequence[HourlyConcentration],
+    *,
+    window_start_utc: datetime,
+    window_end_utc: datetime,
+) -> PollutantWindow:
+    """Build a 1-, 8-, or 24-hour mean from a complete hourly interval.
+
+    Every input timestamp marks the end of one hourly mean. The function only
+    accepts exact, contiguous hourly coverage and canonical pollutant units; it
+    does not fill missing values or select a daily maximum across windows.
+    """
+    if pollutant not in _UNITS:
+        raise AqiMethodError(f"Unsupported pollutant: {pollutant!r}")
+    if window_start_utc.tzinfo is None or window_start_utc.utcoffset() is None:
+        raise AqiMethodError("window_start_utc must be timezone-aware")
+    if window_end_utc.tzinfo is None or window_end_utc.utcoffset() is None:
+        raise AqiMethodError("window_end_utc must be timezone-aware")
+
+    start_utc = window_start_utc.astimezone(UTC)
+    end_utc = window_end_utc.astimezone(UTC)
+    duration = end_utc - start_utc
+    period_by_duration: dict[timedelta, AveragingPeriod] = {
+        timedelta(hours=1): "1h",
+        timedelta(hours=8): "8h",
+        timedelta(hours=24): "24h",
+    }
+    averaging_period = period_by_duration.get(duration)
+    if averaging_period is None:
+        raise AqiMethodError("Window duration must be exactly 1, 8, or 24 hours")
+    averaging_basis = _BASIS.get((pollutant, averaging_period))
+    if averaging_basis is None:
+        raise AqiMethodError(
+            f"Unsupported EPA averaging period {averaging_period!r} for {pollutant}"
+        )
+    if start_utc.minute or start_utc.second or start_utc.microsecond:
+        raise AqiMethodError("Window boundaries must align to whole UTC hours")
+
+    expected_ends = {
+        start_utc + timedelta(hours=hour)
+        for hour in range(1, int(duration.total_seconds() // 3600) + 1)
+    }
+    values_by_end: dict[datetime, Decimal] = {}
+    expected_unit = _UNITS[pollutant]
+    for sample in hourly_values:
+        if sample.interval_end_utc.tzinfo is None or sample.interval_end_utc.utcoffset() is None:
+            raise AqiMethodError("Hourly concentration timestamps must be timezone-aware")
+        event_time = sample.interval_end_utc.astimezone(UTC)
+        if event_time not in expected_ends:
+            raise AqiMethodError("Hourly concentration falls outside the requested window")
+        if event_time in values_by_end:
+            raise AqiMethodError("Duplicate hourly concentration timestamp")
+        if sample.unit != expected_unit:
+            raise AqiMethodError(
+                f"{pollutant} requires normalized unit {expected_unit!r}, got {sample.unit!r}"
+            )
+        if not isinstance(sample.concentration, Decimal):
+            raise AqiMethodError("Hourly concentration must be supplied as Decimal")
+        if not sample.concentration.is_finite() or sample.concentration < 0:
+            raise AqiMethodError("Hourly concentration must be finite and non-negative")
+        values_by_end[event_time] = sample.concentration
+
+    missing = expected_ends.difference(values_by_end)
+    if missing:
+        raise AqiMethodError(
+            f"Hourly window is incomplete: {len(missing)} of {len(expected_ends)} values missing"
+        )
+
+    concentration = sum(values_by_end.values(), Decimal("0")) / Decimal(len(expected_ends))
+    return PollutantWindow(
+        pollutant=pollutant,
+        concentration=concentration,
+        unit=expected_unit,
+        averaging_period=averaging_period,
+        averaging_basis=averaging_basis,
+    )
 
 
 def _bp(

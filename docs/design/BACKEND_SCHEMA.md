@@ -5,9 +5,9 @@
 | Field | Value |
 |---|---|
 | Document ID | BSC-001 |
-| Version | 1.2 |
+| Version | 1.3 |
 | Status | Approved |
-| Date | 2026-12-10 |
+| Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
 ## Table of Contents
@@ -175,8 +175,7 @@ Logical group: long-format labels; one row per location, target name, and target
 | target_period_start_utc | UTC timestamp | No | Start of aggregation window, especially for AQI or precipitation |
 | target_period_end_utc | UTC timestamp | No | End of aggregation window |
 | aqi_standard | string | No | For AQI only; fixed to us_epa_method for project labels |
-| aqi_method_version | string | No | Versioned EPA breakpoint/calculation basis; implementation baseline us_epa_2024 |
-| aqi_method_version | string | No | Version of breakpoints/calculation |
+| aqi_method_version | string | No | Versioned EPA breakpoint/calculation basis; implementation baseline us_epa_2026 |
 | aqi_driver_pollutant | string | No | Pollutant producing the maximum sub-index, if computable |
 | label_quality_status | string | Yes | Enum: valid, partial, unavailable, rejected |
 | exclusion_reason | string | No | Required when no usable label is created |
@@ -464,3 +463,4 @@ Schema changes require a version increment and a compatibility note. Readers sha
 | 1.0 | 2026-12-10 | AgentWeather Engineering Team | Approved by the project owner; baseline for LLD and consistency audit. |
 | 1.1 | 2026-12-10 | AgentWeather Engineering Team | Phase 5 consistency correction: make city, run time, forecast context, model versions, and units explicit in shared state; approved in the audit. |
 | 1.2 | 2026-12-10 | AgentWeather Engineering Team | Add source license/attribution retention guidance, OpenAQ source example, and explicit AQI method version lineage. |
+| 1.3 | 2026-12-11 | AgentWeather Engineering Team | Update the AQI method version and remove a duplicate schema field row. |

@@ -5,9 +5,9 @@
 | Field | Value |
 |---|---|
 | Document ID | PRD-001 |
-| Version | 1.1 |
+| Version | 1.2 |
 | Status | Approved |
-| Date | 2026-12-10 |
+| Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
 ## Table of Contents
@@ -238,7 +238,7 @@ The detailed requirement-to-design-to-test matrix is planned for the project tra
 4. Open-Meteo, Historical Weather API: https://open-meteo.com/en/docs/historical-weather-api (accessed 2026-12-09).
 5. Open-Meteo, Air Quality API: https://open-meteo.com/en/docs/air-quality-api (accessed 2026-12-09).
 6. U.S. EPA, AQI Breakpoints: https://aqs.epa.gov/aqsweb/documents/codetables/aqi_breakpoints.html (accessed 2026-12-09).
-7. U.S. EPA, AQI calculation requirements: https://www.epa.gov/system/files/documents/2024-04/2024-pm-naaqs-fr-published.pdf (accessed 2026-12-09).
+7. U.S. EPA, Technical Assistance Document for the Reporting of Daily Air Quality, EPA-403/B-26-003 (May 2026): https://document.airnow.gov/technical-assistance-document-for-the-reporting-of-daily-air-quailty.pdf (accessed 2026-12-11).
 8. World Air Quality Index, Karachi monitoring map: https://aqicn.org/map/karachi/ (accessed 2026-12-09).
 9. Pakistan Environmental Protection Agency, Ambient Air Quality Reports: https://environment.gov.pk/Detail/ZjU5NDM3YjItNTdiOS00NTk5LWExYzUtMjI2NzE5YjdlOGM5 (accessed 2026-12-09).
 10. GitHub Docs, Actions billing and usage: https://docs.github.com/en/actions/concepts/billing-and-usage (accessed 2026-12-09).
@@ -255,3 +255,4 @@ The detailed requirement-to-design-to-test matrix is planned for the project tra
 | 0.1 | 2026-12-09 | AgentWeather Engineering Team | Initial PRD draft for owner review following Phase 0 approval. |
 | 1.0 | 2026-12-10 | AgentWeather Engineering Team | Approved by the project owner; baseline for Documentation Phase 1 TRD. |
 | 1.1 | 2026-12-10 | AgentWeather Engineering Team | Record OpenAQ as an additional pollutant-source candidate and the WAQI archive/redistribution gate found during implementation. |
+| 1.2 | 2026-12-11 | AgentWeather Engineering Team | Update the AQI technical reference to EPA's May 2026 guidance. |

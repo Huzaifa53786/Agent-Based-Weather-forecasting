@@ -5,9 +5,9 @@
 | Field | Value |
 |---|---|
 | Document ID | HLD-001 |
-| Version | 1.1 |
+| Version | 1.2 |
 | Status | Approved |
-| Date | 2026-12-10 |
+| Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
 ## Table of Contents
@@ -316,7 +316,7 @@ The cost goal is zero recurring service spend using public/free plans where feas
 
 ## 19. References
 
-All web references accessed 2026-12-10.
+All web references accessed 2026-12-11.
 
 1. AgentWeather Project Brief, supplied by the project owner.
 2. AgentWeather Master Project Prompt, supplied by the project owner.
@@ -336,7 +336,7 @@ All web references accessed 2026-12-10.
 16. Streamlit Docs, Community Cloud: https://docs.streamlit.io/deploy/streamlit-community-cloud
 17. Open-Meteo Terms: https://open-meteo.com/en/terms
 18. OpenAQ API keys and terms: https://docs.openaq.org/using-the-api/api-key and https://docs.openaq.org/about/terms
-19. U.S. EPA AQI Technical Assistance Document: https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P101AP0Q.TXT
+19. U.S. EPA, Technical Assistance Document for the Reporting of Daily Air Quality, EPA-403/B-26-003 (May 2026): https://document.airnow.gov/technical-assistance-document-for-the-reporting-of-daily-air-quailty.pdf
 
 ## 20. Revision History
 
@@ -345,3 +345,4 @@ All web references accessed 2026-12-10.
 | 0.1 | 2026-12-10 | AgentWeather Engineering Team | Initial HLD draft following TRD approval. |
 | 1.0 | 2026-12-10 | AgentWeather Engineering Team | Approved by the project owner; baseline for Backend Schema and UI/UX Brief. |
 | 1.1 | 2026-12-10 | AgentWeather Engineering Team | Refine weather and pollutant-source candidates to reflect verified provider terms and retention gates. |
+| 1.2 | 2026-12-11 | AgentWeather Engineering Team | Update the AQI method reference to EPA's May 2026 guidance. |

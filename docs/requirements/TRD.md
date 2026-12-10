@@ -5,9 +5,9 @@
 | Field | Value |
 |---|---|
 | Document ID | TRD-001 |
-| Version | 1.2 |
+| Version | 1.3 |
 | Status | Approved |
-| Date | 2026-12-10 |
+| Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
 ## Table of Contents
@@ -307,7 +307,7 @@ The detailed field-by-field data contract and graph state schema belong in the B
 
 ## 16. References
 
-All web references accessed 2026-12-10.
+All web references accessed 2026-12-11.
 
 1. AgentWeather Project Brief, supplied by the project owner.
 2. AgentWeather Master Project Prompt, supplied by the project owner.
@@ -331,7 +331,7 @@ All web references accessed 2026-12-10.
 20. PyTorch, Documentation: https://docs.pytorch.org/docs/stable/
 21. OpenAQ API keys and terms: https://docs.openaq.org/using-the-api/api-key and https://docs.openaq.org/about/terms
 22. Open-Meteo Terms: https://open-meteo.com/en/terms
-23. U.S. EPA AQI Technical Assistance Document: https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P101AP0Q.TXT
+23. U.S. EPA, Technical Assistance Document for the Reporting of Daily Air Quality, EPA-403/B-26-003 (May 2026): https://document.airnow.gov/technical-assistance-document-for-the-reporting-of-daily-air-quailty.pdf
 
 ## 17. Revision History
 
@@ -341,3 +341,4 @@ All web references accessed 2026-12-10.
 | 1.0 | 2026-12-10 | AgentWeather Engineering Team | Approved by the project owner; baseline for the HLD. |
 | 1.1 | 2026-12-10 | AgentWeather Engineering Team | Phase 5 consistency corrections: align promotion baseline and NFR status with approved PRD; approved in the audit. |
 | 1.2 | 2026-12-10 | AgentWeather Engineering Team | Add OpenAQ as a pollutant-observation candidate and record provider-specific archive and redistribution gates. |
+| 1.3 | 2026-12-11 | AgentWeather Engineering Team | Update the AQI method reference to EPA's May 2026 guidance. |

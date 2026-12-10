@@ -12,7 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SUPPORTED_AQI_STANDARD = "us_epa_method"
-SUPPORTED_AQI_METHOD_VERSION = "us_epa_2024"
+SUPPORTED_AQI_METHOD_VERSION = "us_epa_2026"
 
 
 @dataclass(frozen=True, slots=True)

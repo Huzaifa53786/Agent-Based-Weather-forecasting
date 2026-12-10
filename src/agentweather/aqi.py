@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
@@ -9,6 +10,7 @@ from typing import Literal, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agentweather.config import SUPPORTED_AQI_METHOD_VERSION
+from agentweather.domain import DataSemantics
 
 Pollutant = Literal["pm2_5", "pm10", "o3", "co", "so2", "no2"]
 AveragingPeriod = Literal["1h", "8h", "24h"]
@@ -24,6 +26,58 @@ class AqiMethodError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class AqiSourceProvenance:
+    """Identity and spatial context for one source contributing to an AQI window."""
+
+    location_id: str
+    source_id: str
+    source_product: str
+    semantics: DataSemantics
+    station_id: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+
+    def __post_init__(self) -> None:
+        for field_name, value in (
+            ("location_id", self.location_id),
+            ("source_id", self.source_id),
+            ("source_product", self.source_product),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise AqiMethodError(f"AQI source provenance requires a non-empty {field_name}")
+        if not isinstance(self.semantics, str) or self.semantics not in {
+            "observation",
+            "reanalysis",
+            "historical_forecast",
+            "forecast",
+            "model_estimate",
+        }:
+            raise AqiMethodError("AQI source provenance has unsupported data semantics")
+        if self.station_id is not None and (
+            not isinstance(self.station_id, str) or not self.station_id.strip()
+        ):
+            raise AqiMethodError("station_id must be non-empty when supplied")
+        has_latitude = self.latitude is not None
+        has_longitude = self.longitude is not None
+        if has_latitude != has_longitude:
+            raise AqiMethodError("AQI source coordinates require both latitude and longitude")
+        if self.station_id is None and not has_latitude:
+            raise AqiMethodError("AQI source provenance requires a station ID or coordinates")
+        if has_latitude and has_longitude:
+            if (
+                isinstance(self.latitude, bool)
+                or isinstance(self.longitude, bool)
+                or not isinstance(self.latitude, (int, float))
+                or not isinstance(self.longitude, (int, float))
+                or not math.isfinite(self.latitude)
+                or not math.isfinite(self.longitude)
+                or not -90 <= self.latitude <= 90
+                or not -180 <= self.longitude <= 180
+            ):
+                raise AqiMethodError("AQI source coordinates are invalid")
+
+
+@dataclass(frozen=True, slots=True)
 class PollutantWindow:
     """One pollutant concentration already aggregated over its stated period."""
 
@@ -34,6 +88,7 @@ class PollutantWindow:
     averaging_basis: AveragingBasis
     window_start_utc: datetime | None = None
     window_end_utc: datetime | None = None
+    provenance: AqiSourceProvenance | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +98,7 @@ class HourlyConcentration:
     interval_end_utc: datetime
     concentration: Decimal | None
     unit: str
+    provenance: AqiSourceProvenance | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +113,7 @@ class AqiSubIndex:
     method_version: str
     window_start_utc: datetime | None = None
     window_end_utc: datetime | None = None
+    provenance: AqiSourceProvenance | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +180,7 @@ def build_pollutant_window(
         for hour in range(1, int(duration.total_seconds() // 3600) + 1)
     }
     values_by_end: dict[datetime, Decimal] = {}
+    provenances: set[AqiSourceProvenance | None] = set()
     expected_unit = _UNITS[pollutant]
     for sample in hourly_values:
         if sample.interval_end_utc.tzinfo is None or sample.interval_end_utc.utcoffset() is None:
@@ -141,6 +199,10 @@ def build_pollutant_window(
         if not sample.concentration.is_finite() or sample.concentration < 0:
             raise AqiMethodError("Hourly concentration must be finite and non-negative")
         values_by_end[event_time] = sample.concentration
+        provenances.add(sample.provenance)
+
+    if len(provenances) > 1:
+        raise AqiMethodError("Hourly values in one pollutant window must share source provenance")
 
     missing = expected_ends.difference(values_by_end)
     if missing:
@@ -157,6 +219,7 @@ def build_pollutant_window(
         averaging_basis=averaging_basis,
         window_start_utc=start_utc,
         window_end_utc=end_utc,
+        provenance=next(iter(provenances), None),
     )
 
 
@@ -215,6 +278,7 @@ def build_daily_maximum_window(
 
     expected_unit = _UNITS[pollutant]
     values_by_end: dict[datetime, HourlyConcentration] = {}
+    provenances: set[AqiSourceProvenance | None] = set()
     for sample in hourly_values:
         if sample.interval_end_utc.tzinfo is None or sample.interval_end_utc.utcoffset() is None:
             raise AqiMethodError("Hourly concentration timestamps must be timezone-aware")
@@ -235,6 +299,13 @@ def build_daily_maximum_window(
             interval_end_utc=event_time,
             concentration=sample.concentration,
             unit=sample.unit,
+            provenance=sample.provenance,
+        )
+        provenances.add(sample.provenance)
+
+    if len(provenances) > 1:
+        raise AqiMethodError(
+            "Hourly values in one pollutant day must share source provenance"
         )
 
     missing = expected_ends.difference(values_by_end)
@@ -435,6 +506,7 @@ def calculate_us_epa_subindex(
         method_version=SUPPORTED_AQI_METHOD_VERSION,
         window_start_utc=window.window_start_utc,
         window_end_utc=window.window_end_utc,
+        provenance=window.provenance,
     )
 
 
@@ -467,6 +539,13 @@ def calculate_us_epa_so2_daily_subindex(
     daily_average_24h: PollutantWindow | None,
 ) -> AqiSubIndex:
     """Apply EPA's SO2 1-hour/24-hour breakpoint selection rule."""
+    if (
+        daily_max_1h is not None
+        and daily_average_24h is not None
+        and daily_max_1h.provenance != daily_average_24h.provenance
+    ):
+        raise AqiMethodError("SO2 1-hour and 24-hour windows must share source provenance")
+
     hourly_value: Decimal | None = None
     if daily_max_1h is not None:
         if daily_max_1h.pollutant != "so2" or daily_max_1h.averaging_period != "1h":
@@ -503,6 +582,7 @@ def calculate_us_epa_so2_daily_subindex(
         method_version=SUPPORTED_AQI_METHOD_VERSION,
         window_start_utc=daily_max_1h.window_start_utc,
         window_end_utc=daily_max_1h.window_end_utc,
+        provenance=daily_max_1h.provenance,
     )
 
 
@@ -511,14 +591,16 @@ def calculate_us_epa_overall_aqi(
     *,
     required_pollutants: Sequence[Pollutant],
     allow_ozone_1h: bool = False,
+    require_source_provenance: bool = True,
 ) -> AqiEstimate:
     """Combine validated sub-indices while enforcing an explicit coverage policy.
 
     EPA's overall AQI is the maximum pollutant sub-index among pollutants
     measured for the area. ``required_pollutants`` is a separate project policy:
     every listed pollutant must have a valid window before an estimate is emitted.
-    It must be configured by the caller; this module does not assume that every
-    area measures the same pollutants.
+    By default, every window must also carry source provenance and refer to one
+    configured location. Set ``require_source_provenance=False`` only for
+    calculations that are not being emitted as traceable project estimates.
     """
     required = tuple(required_pollutants)
     if not required:
@@ -530,6 +612,16 @@ def calculate_us_epa_overall_aqi(
 
     if not windows:
         raise AqiMethodError("At least one validated pollutant window is required")
+
+    if require_source_provenance and any(window.provenance is None for window in windows):
+        raise AqiMethodError("Every AQI window must include source provenance")
+    provenance_locations = {
+        window.provenance.location_id
+        for window in windows
+        if window.provenance is not None
+    }
+    if len(provenance_locations) > 1:
+        raise AqiMethodError("AQI windows must refer to the same location_id")
 
     seen_windows: set[tuple[Pollutant, AveragingPeriod]] = set()
     for window in windows:

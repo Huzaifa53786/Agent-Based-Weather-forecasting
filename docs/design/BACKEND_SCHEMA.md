@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | BSC-001 |
-| Version | 1.3 |
+| Version | 1.4 |
 | Status | Approved |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -170,8 +170,9 @@ Logical group: long-format labels; one row per location, target name, and target
 | target_name | string | Yes | Enum: aqi_us_epa, temperature_c, precipitation_mm, rain_probability, relative_humidity_pct, uv_index, wind_speed_ms, wind_direction_deg |
 | target_value | decimal | No | Numeric label; null only when unavailable |
 | target_unit | string | Yes | Unit or index label consistent with target_name |
-| label_source_id | string | Yes | Source used to create label |
+| label_source_id | string | Yes | Source used to create label; derived multi-source AQI labels use label_source_refs for each input |
 | label_source_kind | string | Yes | Enum: station_measurement, reanalysis, model_estimate |
+| label_source_refs | JSON object | No | For derived AQI labels, per-pollutant source record references; include source/product, station or grid coordinates, event-time bounds, and retained license/attribution metadata references |
 | target_period_start_utc | UTC timestamp | No | Start of aggregation window, especially for AQI or precipitation |
 | target_period_end_utc | UTC timestamp | No | End of aggregation window |
 | aqi_standard | string | No | For AQI only; fixed to us_epa_method for project labels |
@@ -464,3 +465,4 @@ Schema changes require a version increment and a compatibility note. Readers sha
 | 1.1 | 2026-12-10 | AgentWeather Engineering Team | Phase 5 consistency correction: make city, run time, forecast context, model versions, and units explicit in shared state; approved in the audit. |
 | 1.2 | 2026-12-10 | AgentWeather Engineering Team | Add source license/attribution retention guidance, OpenAQ source example, and explicit AQI method version lineage. |
 | 1.3 | 2026-12-11 | AgentWeather Engineering Team | Update the AQI method version and remove a duplicate schema field row. |
+| 1.4 | 2026-12-11 | AgentWeather Engineering Team | Add per-pollutant source references for traceable target labels. |

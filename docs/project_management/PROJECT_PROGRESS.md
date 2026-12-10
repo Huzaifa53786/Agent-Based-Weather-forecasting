@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | PP-001 |
-| Version | 2.3 |
+| Version | 2.4 |
 | Status | Approved |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -35,7 +35,7 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | Implementation 1 | Repository, environment, configuration, and CI foundations | Complete | [README](../../README.md), [pyproject](../../pyproject.toml), [uv lock](../../uv.lock), [.env example](../../.env.example), [local .env loading](../../src/agentweather/config.py), [location registry](../../config/locations.toml), [configuration CLI](../../src/agentweather/cli.py), and [CI workflow](../../.github/workflows/ci.yml) | Syntax compilation; tests not added or run | GitHub Actions CI has not been verified; automated tests and dependency/security review follow with behavior modules | Preserve the foundation while advancing implementation |
 | Implementation 2 | Domain records and Open-Meteo weather adapter | In Progress | [Domain records](../../src/agentweather/domain.py), [Open-Meteo adapter](../../src/agentweather/sources/open_meteo.py), [CLI](../../src/agentweather/cli.py), [provider config](../../src/agentweather/config.py), [LLD](../design/LLD.md) v1.3 | Syntax compilation and configuration check pass; tests not added or run | Live provider use remains subject to non-commercial terms and attribution; no ingestion, backfill, or AQI labels claimed | Continue source probe, storage contract, and pipeline integration |
 | Implementation 3 | EPA windows, pollutant sub-indices, and policy-gated overall index | In Progress | [AQI calculations](../../src/agentweather/aqi.py), [LLD](../design/LLD.md) v2.0, [source discovery](AQI_SOURCE_DISCOVERY.md), [AQI method config](../../src/agentweather/config.py) | Syntax compilation passes; tests not added or run | Catalog metadata can now be queried; no five-area station map, license decision, complete hourly coverage, or pollutant policy has been verified | Run the catalog probe, review live candidates, then verify sensor history/missingness and settle area assignment and pollutant coverage policies |
-| Implementation 4 | OpenAQ catalog and license metadata probe | Complete | [OpenAQ catalog adapter](../../src/agentweather/sources/openaq.py), [CLI](../../src/agentweather/cli.py), [README](../../README.md), and [LLD](../design/LLD.md) | Syntax compilation and `git diff --check`; no tests or live API calls run | The API could not be queried in this environment; candidates remain unverified and unapproved | Run `uv run agentweather aqi-source-probe --radius-m 25000` locally, then review the result before deciding station mapping |
+| Implementation 4 | OpenAQ catalog and license metadata probe | Complete | [OpenAQ catalog adapter](../../src/agentweather/sources/openaq.py), [CLI](../../src/agentweather/cli.py), [README](../../README.md), [LLD](../design/LLD.md), and [partial catalog review](AQI_SOURCE_DISCOVERY.md) | Syntax compilation, Ruff lint/format, and `git diff --check`; no tests; user supplied a live catalog capture for Kemari only | The capture is clipped and omits the other four areas; candidates remain unapproved and sensor history/missingness are unchecked | Capture all five area groups and inspect sensor-level history before deciding station mapping |
 
 ## 3. Current Constraints
 
@@ -49,7 +49,7 @@ Track documentation phase status, files, verification evidence, issues, dependen
 - OpenAQ's public directory currently shows Karachi PM2.5 candidates with different licenses and reporting freshness; that catalog evidence does not establish five-area coverage, other required pollutants, or complete historical windows.
 - [AQI source discovery](AQI_SOURCE_DISCOVERY.md) records public candidates and the evidence still required; no station source is approved for production labels.
 - Local `.env` values are loaded by CLI configuration with process environment overrides; the file remains ignored by Git and credentials are never printed.
-- The OpenAQ catalog probe makes authenticated metadata requests only and emits to stdout; its live response has not been checked here. It queries catalog location and license endpoints only and does not fetch or persist measurements.
+- The OpenAQ catalog probe makes authenticated metadata requests only and emits to stdout; the owner supplied a partial live response containing the Kemari/Port group. It queries catalog location and license endpoints only and does not fetch or persist measurements.
 - The AQI target remains gated on suitable pollutant windows. EPA daily AQI and real-time NowCast rules must not be conflated.
 - The AQI module builds strict complete-hour windows, daily maxima for supported 1-hour and 8-hour pollutants, and the SO2 alternate-window sub-index. It preserves source provenance and requires it for combined estimates by default. The May 2026 EPA daily AQI guidance does not set a general minimum for incomplete hourly windows, so complete-hour coverage remains a conservative project policy. Karachi source licensing, station mapping, pollutant coverage, and historical depth remain open, and production AQI labels and forecasts stay disabled.
 
@@ -77,4 +77,5 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | 2.0 | 2026-12-11 | AgentWeather Engineering Team | Add source/station provenance checks to AQI windows and combined estimates. |
 | 2.1 | 2026-12-11 | AgentWeather Engineering Team | Record current public OpenAQ candidates and keep production source approval gated on area mapping and coverage. |
 | 2.2 | 2026-12-11 | AgentWeather Engineering Team | Load ignored local .env settings for CLI commands without exposing credential values. |
-| 2.3 | 2026-12-11 | AgentWeather Engineering Team | Add a metadata-only OpenAQ catalog and license probe; no live API call or measurement download was made. |
+| 2.3 | 2026-12-11 | AgentWeather Engineering Team | Add a metadata-only OpenAQ catalog and license probe; no measurement download was made. |
+| 2.4 | 2026-12-11 | AgentWeather Engineering Team | Review a clipped user-provided Kemari catalog capture and record TDF MagnifiScience Centre as a provisional lead only. |

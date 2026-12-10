@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Document ID | AQI-SD-001 |
-| Version | 1.0 |
-| Status | Discovery complete; source approval pending |
+| Version | 1.1 |
+| Status | Partial live catalog capture reviewed; source approval pending |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
@@ -34,7 +34,21 @@ These entries are candidates, not approved station mappings. The reviewed pages 
 
 OpenAQ exposes location coordinates, sensors, licenses, and first/last reporting dates through its v3 API. The location endpoint supports coordinate-and-radius search up to 25 km; that API limit is not an approved project station-distance threshold. The API requires an `X-API-Key` for requests. Its separate public AWS archive supports anonymous reads, but this review did not query or download that archive.
 
-The repository now includes `agentweather aqi-source-probe --radius-m N`, which reads location and license catalog metadata for each configured area. Its output is for discovery only. No live API response has yet been recorded in this report; run the command locally and preserve its output for review before making a station-map decision. The probe does not request measurement data.
+The repository now includes `agentweather aqi-source-probe --radius-m N`, which reads location and license catalog metadata for each configured area. Its output is for discovery only. A partial live catalog response is summarized below; save a complete five-area output for review before making a station-map decision. The probe does not request measurement data.
+
+## Partial live catalog capture
+
+An owner-run `aqi-source-probe --radius-m 25000` output was provided on 2026-12-11. The capture contains only the `kemari` target group. Its beginning is clipped inside a candidate record; 24 complete entries can be read, but the total count cannot be recovered from this paste. All 24 complete entries list PM2.5 and CC BY 4.0. Twelve have a last catalog timestamp on or after 2026-12-09 UTC. Three entries also list PM1, relative humidity, temperature, and particle count; none of the complete entries lists ozone, CO, SO2, or NO2.
+
+| Kemari candidate | OpenAQ ID | Distance in capture | Listed parameters | Catalog first–last UTC | Listed owner / provider | License attribution |
+|---|---:|---:|---|---|---|---|
+| TDF MagnifiScience Centre | 6135449 | 2.76 km | PM2.5 | 2026-04-08 23:00 – 2026-12-10 18:00 | Pakistan Air Quality Initiative / Hawanama | Pakistan Air Quality Initiative |
+| NED University City Campus | 6135314 | 3.54 km | PM2.5 | 2025-11-18 15:00 – 2026-08-17 11:00 | Pakistan Air Quality Initiative / Hawanama | Pakistan Air Quality Initiative |
+| Karachi Metropolitan corporation | 6551035 | 5.55 km | PM2.5 | 2026-11-04 10:00 – 2026-12-10 15:00 | OpenAQ admin / Hawanama | OpenAQ admin |
+
+TDF MagnifiScience Centre is the strongest **provisional Kemari lead in this capture** on proximity and reported recency, not an approved station assignment. OpenAQ's current Explorer listing identifies it as a stationary AirVisual PM2.5 sensor owned by PAQI and labels the listing CC BY 4.0. The output's license metadata also reports redistribution allowed and attribution required. CC BY 4.0 permits sharing and adaptation with attribution, but the source's rights, required credit, actual measurement continuity, and intended use still need review before data are retained or redistributed. See the [OpenAQ location listing](https://explore.openaq.org/locations/6135449) and [CC BY 4.0 deed](https://creativecommons.org/licenses/by/4.0/).
+
+This capture does not contain Saddar, Clifton Beach, North Nazimabad, or Malir/Jinnah Airport results. It does not query hourly measurements, so the first/last timestamps do not establish continuous hourly history or missingness. The 25 km search radius also does not become a station-to-area threshold. No AQI source is approved from this partial capture.
 
 ## Evidence required to approve a station map
 
@@ -58,3 +72,4 @@ All web references accessed 2026-12-11.
 5. OpenAQ Explorer, [Urban Unit Karachi](https://explore.openaq.org/locations/4838122).
 6. OpenAQ, [v3 API overview](https://docs.openaq.org/api), [API key](https://docs.openaq.org/using-the-api/api-key), and [license resource](https://docs.openaq.org/resources/licenses).
 7. OpenAQ, [anonymous AWS archive access](https://docs.openaq.org/aws/quick-start).
+8. Owner-run OpenAQ catalog probe output pasted into the project chat on 2026-12-11; partial capture for the Kemari/Port area only.

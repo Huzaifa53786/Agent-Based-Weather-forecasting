@@ -34,6 +34,8 @@ These entries are candidates, not approved station mappings. The reviewed pages 
 
 OpenAQ exposes location coordinates, sensors, licenses, and first/last reporting dates through its v3 API. The location endpoint supports coordinate-and-radius search up to 25 km; that API limit is not an approved project station-distance threshold. The API requires an `X-API-Key` for requests. Its separate public AWS archive supports anonymous reads, but this review did not query or download that archive.
 
+The repository now includes `agentweather aqi-source-probe --radius-m N`, which reads location and license catalog metadata for each configured area. Its output is for discovery only. No live API response has yet been recorded in this report; run the command locally and preserve its output for review before making a station-map decision. The probe does not request measurement data.
+
 ## Evidence required to approve a station map
 
 For each of the five configured locations, the source probe must record:

@@ -34,6 +34,14 @@ uv run agentweather weather-preview --kind forecast --location-id saddar --start
 
 The preview prints coverage metadata only; it does not save or archive the returned data. The weather source is still subject to the terms and attribution gate below.
 
+To discover OpenAQ location candidates around all five configured areas, provide an explicit catalog search radius in meters:
+
+```shell
+uv run agentweather aqi-source-probe --radius-m 25000
+```
+
+This read-only command reports candidate coordinates, distance, provider, owner, sensor parameters, reporting span, and license permissions/attribution metadata. The OpenAQ API allows a search radius up to 25 km; that broad catalog radius is not an approved station-to-area assignment threshold. The command does not fetch measurements, approve stations, or save results. It requires `OPENAQ_API_KEY` in the ignored local `.env` or process environment.
+
 Configuration is read from environment variables and `config/locations.toml`. Copy `.env.example` to `.env` only when you need local secrets, then run commands with `uv run --env-file .env ...`. Never commit `.env` or place credentials in source files, logs, or issue reports.
 
 ## Quality checks
@@ -52,4 +60,4 @@ The AQI module follows the May 2026 EPA Technical Assistance Document, builds co
 
 The Open-Meteo weather adapter is a candidate integration. Its free API is limited to non-commercial use and requires attribution under its stated terms; confirm that the intended deployment fits those terms before enabling scheduled ingestion or public data redistribution. See the [Open-Meteo terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing).
 
-OpenAQ is a candidate pollutant source. It requires an API key and source-level license and attribution review before observations can be retained or redistributed. WAQI data is not used for the archive/public-dashboard path because its current API terms prohibit cached or archived redistribution. The license for this repository has not yet been selected.
+OpenAQ is a candidate pollutant source. Its catalog probe reports source-level license and attribution metadata, but source terms, station mapping, pollutant coverage, and observation history still require review before measurements can be retained or redistributed. WAQI data is not used for the archive/public-dashboard path because its current API terms prohibit cached or archived redistribution. The license for this repository has not yet been selected.

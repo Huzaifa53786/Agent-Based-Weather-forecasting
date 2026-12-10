@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
 from agentweather import __version__
@@ -12,6 +13,7 @@ from agentweather.config import ProjectSettings, load_location_registry
 from agentweather.domain import Location, SourceQuery
 from agentweather.errors import SourceFetchError
 from agentweather.sources.open_meteo import OpenMeteoWeatherAdapter
+from agentweather.sources.openaq import OpenAQCatalogAdapter
 
 _FORECAST_VARIABLES = (
     "temperature_c",
@@ -41,6 +43,16 @@ def _parse_utc_datetime(value: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
+def _parse_search_radius(value: str) -> int:
+    try:
+        radius_m = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Search radius must be an integer in meters") from exc
+    if not 1 <= radius_m <= 25_000:
+        raise argparse.ArgumentTypeError("Search radius must be between 1 and 25000 meters")
+    return radius_m
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agentweather")
     parser.add_argument("--version", action="version", version=f"AgentWeather {__version__}")
@@ -53,6 +65,16 @@ def build_parser() -> argparse.ArgumentParser:
     weather_parser.add_argument("--location-id", required=True)
     weather_parser.add_argument("--start", type=_parse_utc_datetime, required=True)
     weather_parser.add_argument("--end", type=_parse_utc_datetime, required=True)
+    aqi_probe_parser = subparsers.add_parser(
+        "aqi-source-probe",
+        help="inspect nearby OpenAQ location, sensor, and license metadata",
+    )
+    aqi_probe_parser.add_argument(
+        "--radius-m",
+        type=_parse_search_radius,
+        required=True,
+        help="catalog search radius in meters; this is not a station approval threshold",
+    )
     return parser
 
 
@@ -126,9 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             for variable in variables
         }
         product = (
-            "open_meteo_forecast_best_match"
-            if args.kind == "forecast"
-            else "open_meteo_era5_land"
+            "open_meteo_forecast_best_match" if args.kind == "forecast" else "open_meteo_era5_land"
         )
         grid_latitude = next(
             (record.grid_latitude for record in records if record.grid_latitude is not None), None
@@ -150,6 +170,52 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "records_by_variable": per_variable,
                     "missing_by_variable": missing_by_variable,
                     "attribution": "Weather data by Open-Meteo.com",
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
+    if args.command == "aqi-source-probe":
+        try:
+            settings = ProjectSettings.from_environment()
+            registry = load_location_registry(settings.config_dir / "locations.toml")
+        except ValueError as exc:
+            print(f"Configuration error: {exc}")
+            return 2
+        if settings.openaq_api_key is None:
+            print("OpenAQ source error: OPENAQ_API_KEY is not set")
+            return 2
+
+        adapter = OpenAQCatalogAdapter(settings.openaq_api_key)
+        results = []
+        try:
+            for location in registry.locations:
+                candidates = adapter.find_nearby_locations(
+                    location,
+                    radius_m=args.radius_m,
+                    country_code=registry.city.country_code,
+                )
+                results.append(
+                    {
+                        "target_location_id": location.location_id,
+                        "target_location_name": location.name,
+                        "requested_coordinates": [location.latitude, location.longitude],
+                        "candidate_locations": [asdict(candidate) for candidate in candidates],
+                    }
+                )
+        except (SourceFetchError, ValueError) as exc:
+            print(f"OpenAQ source error: {exc}")
+            return 1
+
+        print(
+            json.dumps(
+                {
+                    "source_id": "openaq",
+                    "search_radius_m": args.radius_m,
+                    "station_approval_threshold_m": None,
+                    "result_type": "catalog_candidates_only",
+                    "results": results,
                 },
                 indent=2,
                 sort_keys=True,

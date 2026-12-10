@@ -239,6 +239,8 @@ The initial Open-Meteo implementation is a weather-source candidate: forecast re
 
 OpenAQ is the first candidate for pollutant observations because its API requires a key and its catalog exposes source-level license information. The API does not itself provide the selected U.S. EPA-method AQI. Before any station data enter training or a public dashboard, verify source license/redistribution permission, attribution, station-to-area mapping, pollutant coverage, units, averaging periods, and history. The WAQI adapter is not part of the implementation path because its current API terms prohibit redistribution of cached or archived data, which conflicts with the approved history/public-dashboard scope.
 
+The implemented `OpenAQCatalogAdapter` is a metadata-only discovery client. `agentweather aqi-source-probe --radius-m N` queries `/v3/locations` for each configured area in Pakistan, follows result pages, and looks up each unique `/v3/licenses/{id}` record. It reports candidate coordinates and provider/owner, distance, sensor parameter names/units, first/last catalog timestamps, license permissions, and attribution. It requires `OPENAQ_API_KEY`, never requests measurement endpoints, and does not persist results. `N` is an explicit search radius (1–25,000 m); it is not a station assignment threshold. Results remain candidates until the owner approves a versioned area-mapping and coverage policy and sensor-level history/missingness are checked.
+
 ### 5.2 Ingestion procedure
 
 1. Create an execution ID and expected UTC interval.
@@ -254,6 +256,8 @@ OpenAQ is the first candidate for pollutant observations because its API require
 Live ingestion and bounded backfill call the same adapter and normalization functions. Backfill is chunked by UTC window, restartable, and reconciled against expected intervals.
 
 The `weather-preview` CLI command is a local source-inspection path, capped at 48 hours. It reports requested and returned grid coordinates, time bounds, record counts, and missing-value counts without persisting data. It is not the backfill runner or a production ingestion schedule.
+
+The `aqi-source-probe` CLI command is a metadata-only directory search for nearby OpenAQ locations and catalog license terms. It is not an observation fetch, source approval, or station assignment workflow.
 
 ## 6. Validation, Normalization, and Imputation
 

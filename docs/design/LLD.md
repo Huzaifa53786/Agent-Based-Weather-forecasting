@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | LLD-001 |
-| Version | 2.0 |
+| Version | 2.1 |
 | Status | Approved |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -181,7 +181,7 @@ All timestamps are timezone-aware UTC values. Use Decimal or a documented floati
 
 ## 4. Configuration and Location Registry
 
-Configuration is loaded once per command from environment variables and versioned non-secret project configuration. `ProjectSettings.from_environment` reads optional provider credentials into fields excluded from repr output; credentials are not required by the initial configuration check. `load_location_registry` validates the city time zone, five unique location IDs, and coordinate ranges from `config/locations.toml`. Secrets are separate. Configuration parsing fails closed on invalid required values or types.
+Configuration is loaded once per command from process environment variables, an optional root `.env` file, and versioned non-secret project configuration. Process environment values override `.env`. `ProjectSettings.from_environment` reads optional provider credentials into fields excluded from repr output; credentials are not required by the initial configuration check. `load_location_registry` validates the city time zone, five unique location IDs, and coordinate ranges from `config/locations.toml`. Secrets are separate. Configuration parsing fails closed on invalid required values or types.
 
 | location_id | Display name | Latitude | Longitude | Time zone |
 |---|---|---:|---:|---|
@@ -759,3 +759,4 @@ All web references accessed 2026-12-11.
 | 1.8 | 2026-12-11 | AgentWeather Engineering Team | Implement EPA SO2 1-hour/24-hour selection and the fixed AQI 200 edge case. |
 | 1.9 | 2026-12-11 | AgentWeather Engineering Team | Pin the current May 2026 EPA AQI guidance and clarify complete-hour windows as a conservative project policy. |
 | 2.0 | 2026-12-11 | AgentWeather Engineering Team | Preserve source/station provenance through pollutant windows and require it for combined AQI estimates by default. |
+| 2.1 | 2026-12-11 | AgentWeather Engineering Team | Load ignored local .env values for CLI configuration, with process environment values taking precedence. |

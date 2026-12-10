@@ -44,6 +44,8 @@ The initial GitHub Actions workflow checks formatting, lint, typing, Python synt
 
 Weather, air-quality, storage, registry, checkpoint, LLM, and dashboard services remain subject to the verification gates in the design documents. Keep provider tokens in local environment variables or protected repository/deployment secrets; the example environment file contains no credentials.
 
+For local CLI use, copy `.env.example` to `.env` in the repository root and add only credentials for integrations you have configured. The CLI reads `.env` when present; process environment variables take precedence. `.env` is ignored by Git and must not be committed.
+
 The AQI module follows the May 2026 EPA Technical Assistance Document, builds complete pollutant windows, selects daily maxima for supported 1-hour and 8-hour pollutants, applies EPA's SO2 alternate-window rule, calculates sub-indices, and can combine them into an estimate when the caller explicitly supplies a required-pollutant policy. It carries source, product, station or grid, and location provenance through windows and sub-indices; traceable combined estimates require provenance by default. Complete hourly coverage is a conservative project policy because the EPA daily AQI guidance does not specify a general minimum for incomplete hourly windows. Karachi source licensing, station mapping, and pollutant coverage remain open, so the project does not generate production AQI labels or forecasts.
 
 ## License and attribution

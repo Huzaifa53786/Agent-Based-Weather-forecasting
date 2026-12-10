@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | PP-001 |
-| Version | 2.1 |
+| Version | 2.2 |
 | Status | Approved |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -32,7 +32,7 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | Phase 3 | Backend Schema and UI/UX Brief | Approved | [Backend Schema](../design/BACKEND_SCHEMA.md) v1.1; [UI/UX Brief](../design/UI_UX_BRIEF.md) | N/A; no implementation | Storage and dashboard read services remain unverified | Preserve implementation gates |
 | Phase 4 | Low-Level Design | Approved | [LLD](../design/LLD.md) v1.1 and LLD diagrams | N/A; no implementation | Feature manifest and source-specific thresholds remain gated | Implement incrementally |
 | Phase 5 | Cross-document consistency audit and registers | Approved | [Audit](CROSS_DOCUMENT_CONSISTENCY_AUDIT.md), assumptions, decisions, progress, and traceability matrix | N/A; document review only | Source/service/threshold gates remain open | Continue to roadmap item 1 |
-| Implementation 1 | Repository, environment, configuration, and CI foundations | Complete | [README](../../README.md), [pyproject](../../pyproject.toml), [uv lock](../../uv.lock), [.env example](../../.env.example), [location registry](../../config/locations.toml), [configuration CLI](../../src/agentweather/cli.py), and [CI workflow](../../.github/workflows/ci.yml) | Configuration and syntax checks pass; test suite not added or run | GitHub remote is configured and the initial branch is synchronized; GitHub Actions CI has not been verified; automated tests and dependency/security review follow with behavior modules | Preserve the foundation while advancing implementation |
+| Implementation 1 | Repository, environment, configuration, and CI foundations | Complete | [README](../../README.md), [pyproject](../../pyproject.toml), [uv lock](../../uv.lock), [.env example](../../.env.example), [local .env loading](../../src/agentweather/config.py), [location registry](../../config/locations.toml), [configuration CLI](../../src/agentweather/cli.py), and [CI workflow](../../.github/workflows/ci.yml) | Syntax compilation; tests not added or run | GitHub Actions CI has not been verified; automated tests and dependency/security review follow with behavior modules | Preserve the foundation while advancing implementation |
 | Implementation 2 | Domain records and Open-Meteo weather adapter | In Progress | [Domain records](../../src/agentweather/domain.py), [Open-Meteo adapter](../../src/agentweather/sources/open_meteo.py), [CLI](../../src/agentweather/cli.py), [provider config](../../src/agentweather/config.py), [LLD](../design/LLD.md) v1.3 | Syntax compilation and configuration check pass; tests not added or run | Live provider use remains subject to non-commercial terms and attribution; no ingestion, backfill, or AQI labels claimed | Continue source probe, storage contract, and pipeline integration |
 | Implementation 3 | EPA windows, pollutant sub-indices, and policy-gated overall index | In Progress | [AQI calculations](../../src/agentweather/aqi.py), [LLD](../design/LLD.md) v2.0, [source discovery](AQI_SOURCE_DISCOVERY.md), [AQI method config](../../src/agentweather/config.py) | Syntax compilation passes; tests not added or run | Public catalog candidates are documented; no five-area station map, license decision, complete hourly coverage, or pollutant policy has been verified | Query current station/sensor metadata and freeze the project station-distance and pollutant-coverage policy |
 
@@ -47,6 +47,7 @@ Track documentation phase status, files, verification evidence, issues, dependen
 - OpenAQ requires a key and source-by-source license and station checks. WAQI archive use is excluded because the current terms disallow redistribution of cached or archived data.
 - OpenAQ's public directory currently shows Karachi PM2.5 candidates with different licenses and reporting freshness; that catalog evidence does not establish five-area coverage, other required pollutants, or complete historical windows.
 - [AQI source discovery](AQI_SOURCE_DISCOVERY.md) records public candidates and the evidence still required; no station source is approved for production labels.
+- Local `.env` values are loaded by CLI configuration with process environment overrides; the file remains ignored by Git and credentials are never printed.
 - The AQI target remains gated on suitable pollutant windows. EPA daily AQI and real-time NowCast rules must not be conflated.
 - The AQI module builds strict complete-hour windows, daily maxima for supported 1-hour and 8-hour pollutants, and the SO2 alternate-window sub-index. It preserves source provenance and requires it for combined estimates by default. The May 2026 EPA daily AQI guidance does not set a general minimum for incomplete hourly windows, so complete-hour coverage remains a conservative project policy. Karachi source licensing, station mapping, pollutant coverage, and historical depth remain open, and production AQI labels and forecasts stay disabled.
 
@@ -73,3 +74,4 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | 1.9 | 2026-12-11 | AgentWeather Engineering Team | Record the EPA 2026 method baseline and correct the daily-window completeness policy description. |
 | 2.0 | 2026-12-11 | AgentWeather Engineering Team | Add source/station provenance checks to AQI windows and combined estimates. |
 | 2.1 | 2026-12-11 | AgentWeather Engineering Team | Record current public OpenAQ candidates and keep production source approval gated on area mapping and coverage. |
+| 2.2 | 2026-12-11 | AgentWeather Engineering Team | Load ignored local .env settings for CLI commands without exposing credential values. |

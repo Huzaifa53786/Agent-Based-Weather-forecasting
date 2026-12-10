@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -13,6 +14,55 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SUPPORTED_AQI_STANDARD = "us_epa_method"
 SUPPORTED_AQI_METHOD_VERSION = "us_epa_2026"
+_ENVIRONMENT_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _local_environment_values(path: Path) -> dict[str, str]:
+    """Read simple KEY=value entries from an optional local .env file."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise ValueError("Unable to read local .env file") from exc
+
+    parsed: dict[str, str] = {}
+    for line_number, line in enumerate(lines, start=1):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        if entry.startswith("export "):
+            entry = entry[len("export ") :].lstrip()
+
+        key, separator, raw_value = entry.partition("=")
+        key = key.strip()
+        if not separator or not _ENVIRONMENT_KEY.fullmatch(key):
+            raise ValueError(f"Invalid .env assignment on line {line_number}")
+
+        raw_value = raw_value.strip()
+        if raw_value.startswith(("'", '"')):
+            quote = raw_value[0]
+            closing_quote = raw_value.find(quote, 1)
+            if closing_quote < 0:
+                raise ValueError(f"Unclosed quote in .env assignment on line {line_number}")
+            value = raw_value[1:closing_quote]
+            trailing = raw_value[closing_quote + 1 :].strip()
+            if trailing and not trailing.startswith("#"):
+                raise ValueError(f"Unexpected text in .env assignment on line {line_number}")
+        else:
+            comment_start = re.search(r"\s+#", raw_value)
+            value = raw_value[: comment_start.start()] if comment_start else raw_value
+            value = value.strip()
+        parsed[key] = value
+    return parsed
+
+
+def _environment_values(environ: Mapping[str, str] | None) -> Mapping[str, str]:
+    if environ is not None:
+        return environ
+    values = _local_environment_values(Path.cwd() / ".env")
+    values.update(os.environ)
+    return values
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,8 +83,8 @@ class ProjectSettings:
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str] | None = None) -> ProjectSettings:
-        """Parse settings without printing or exposing credential values."""
-        values = os.environ if environ is None else environ
+        """Parse process settings and local .env values without exposing secrets."""
+        values = _environment_values(environ)
         config_value = values.get("AGENTWEATHER_CONFIG_DIR", "config")
         config_dir = Path(config_value).expanduser()
         if not config_dir.is_absolute():

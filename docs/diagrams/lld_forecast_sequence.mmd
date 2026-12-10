@@ -1,0 +1,33 @@
+sequenceDiagram
+    participant GH as GitHub Actions
+    participant ING as Ingestion
+    participant SRC as Provider adapters
+    participant FS as Feature Store
+    participant GRAPH as LangGraph supervisor
+    participant FM as Forecast Agent
+    participant REG as Model Registry
+    participant AL as Alert Agent
+    participant DR as Drift Agent
+    participant REP as Report Agent
+    participant LED as Forecast Ledger
+    participant UI as Dashboard
+
+    GH->>ING: Start hourly interval with execution_id
+    ING->>SRC: Fetch weather and eligible AQI sources
+    SRC-->>ING: SourceValue records and status
+    ING->>FS: Write validated raw and feature rows
+    GH->>GRAPH: Invoke hourly state with durable checkpointer
+    GRAPH->>FM: Run forecast node
+    FM->>REG: Load active models
+    REG-->>FM: Model artifact and schema
+    FM->>LED: Write forecast records idempotently
+    GRAPH->>AL: Evaluate configured deterministic rules
+    AL->>LED: Write alerts and rule references
+    GRAPH->>DR: Evaluate feature and matured-label drift
+    DR->>LED: Write drift decision and safeguards
+    opt New alert
+      GRAPH->>REP: Generate grounded report
+      REP->>LED: Write report with source references
+    end
+    UI->>LED: Read latest location view
+    LED-->>UI: Forecast, freshness, alert, report, and status

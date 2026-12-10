@@ -1,0 +1,15 @@
+flowchart LR
+    subgraph GitHub[Public GitHub project]
+        Repo[Source and workflow files]
+        Secrets[Protected repository secrets]
+        Actions[Ephemeral GitHub-hosted Actions jobs]
+        Repo --> Actions
+        Secrets --> Actions
+    end
+    Actions --> APIs[Public weather and air-quality APIs]
+    Actions --> Hops[Hopsworks Feature Store and Registry candidate]
+    Actions --> Checkpoint[Durable checkpointer backend, TBD]
+    Hops --> ReadView[Public-safe dashboard read path]
+    ReadView --> Streamlit[Streamlit Community Cloud]
+    Users[Public users] --> Streamlit
+    Actions --> Status[Workflow status and structured event records]

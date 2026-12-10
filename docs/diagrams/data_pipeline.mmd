@@ -1,0 +1,16 @@
+flowchart LR
+    Trigger[Hourly run or bounded backfill] --> Config[Location and time-window config]
+    Config --> Weather[Weather adapter]
+    Config --> Air[Air-quality adapter]
+    Weather --> RawWeather[(Raw weather records)]
+    Air --> RawAir[(Source-specific AQI and pollutant records)]
+    RawWeather --> Validate[Schema, unit, time, range, duplicate checks]
+    RawAir --> Validate
+    Validate --> Normalize[UTC normalization and source alignment]
+    Normalize --> Quality[Quality and missingness states]
+    Quality --> Features[Shared feature builder]
+    Quality --> Targets[24-hour target builder for matured history]
+    Features --> FeatureStore[(Feature Store candidate)]
+    Targets --> FeatureStore
+    Quality --> Audit[(Ingestion status and lineage)]
+    FeatureStore --> Forecast[Hourly forecast runner]

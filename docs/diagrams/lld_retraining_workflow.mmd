@@ -1,0 +1,19 @@
+flowchart TD
+    Start[Drift event] --> Evidence[Check score, window, and valid sample count]
+    Evidence --> MinSamples{Minimum samples met?}
+    MinSamples -->|No| Suppress[Record suppressed action]
+    MinSamples -->|Yes| Cooldown{Cooldown elapsed?}
+    Cooldown -->|No| Suppress
+    Cooldown -->|Yes| DailyCap{Daily run cap available?}
+    DailyCap -->|No| Suppress
+    DailyCap -->|Yes| Active{Training already active?}
+    Active -->|Yes| Suppress
+    Active -->|No| Train[Start candidate training]
+    Train --> Evaluate[Compare with naive baseline and active model]
+    Evaluate --> Eligible{Promotion policy passes?}
+    Eligible -->|No| Reject[Keep active model; record rejection]
+    Eligible -->|Yes| Promote[Register and promote candidate]
+    Promote --> Rollback[Retain prior model for rollback]
+    Suppress --> End[Write drift/action audit event]
+    Reject --> End
+    Rollback --> End

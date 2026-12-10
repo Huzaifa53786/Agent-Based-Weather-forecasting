@@ -1,0 +1,42 @@
+flowchart TB
+    subgraph Sources[External sources]
+        Weather[Weather forecast and archive]
+        AQI[Station AQI and pollutants]
+        CAMS[Global CAMS model fields]
+        EPA[Public AQI references]
+    end
+    subgraph Runtime[GitHub Actions runtime]
+        Schedule[Hourly, daily, manual, drift entry points]
+        Ingest[Provider adapters]
+        Quality[Validation, normalization, quality status]
+        Features[Feature and target builders]
+        Train[Training and temporal evaluation]
+        Forecast[Hourly batch forecast runner]
+        Graph[LangGraph supervisor and four agents]
+    end
+    subgraph Persistence[Durable services]
+        FS[(Hopsworks Feature Store candidate)]
+        Registry[(Hopsworks Model Registry candidate)]
+        Checkpoint[(LangGraph checkpointer, backend TBD)]
+        Ledger[(Forecast Ledger and operational logs)]
+    end
+    Dashboard[Streamlit public dashboard]
+    LLM[Optional LLM phrasing service]
+    Weather --> Ingest
+    AQI --> Ingest
+    CAMS --> Ingest
+    EPA --> Quality
+    Schedule --> Ingest
+    Ingest --> Quality --> Features --> FS
+    Schedule --> Train
+    FS --> Train --> Registry
+    Schedule --> Forecast
+    FS --> Forecast
+    Registry --> Forecast
+    Forecast --> Ledger
+    Ledger --> Graph
+    Graph <--> Checkpoint
+    Graph --> Ledger
+    Graph --> LLM
+    Ledger --> Dashboard
+    FS --> Dashboard

@@ -1,0 +1,36 @@
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+.venv/
+.uv-cache/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyd
+*.egg-info/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local data, checkpoints, and model outputs
+data/
+artifacts/
+model-artifacts/
+*.sqlite
+*.sqlite3
+*.db
+*.parquet
+*.joblib
+*.pt
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

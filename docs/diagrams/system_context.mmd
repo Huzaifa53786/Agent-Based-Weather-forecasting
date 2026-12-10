@@ -1,0 +1,16 @@
+flowchart LR
+    Users[Residents, outdoor workers, reviewers] --> Dashboard[Public Streamlit dashboard]
+    Maintainers[Project maintainers] --> Repo[Public GitHub repository]
+    Repo --> Actions[GitHub Actions]
+    Actions --> Weather[Open-Meteo weather APIs]
+    Actions --> OpenAQ[OpenAQ source-licensed pollutant observations]
+    Actions --> EPA[Pakistan EPA public reports]
+    AQIStandard[U.S. EPA AQI method and breakpoints] --> Pipeline[Validation and AQI calculation]
+    Weather --> Pipeline
+    OpenAQ --> Pipeline
+    EPA --> Pipeline
+    Actions --> Storage[(Feature Store, registry, ledger)]
+    Pipeline --> Storage
+    Actions --> Checkpoint[(Durable graph checkpointer, backend TBD)]
+    Actions --> LLM[Optional LLM for wording]
+    Storage --> Dashboard

@@ -1,0 +1,21 @@
+flowchart TD
+    Supervisor[Deterministic supervisor]
+    Forecast[Forecast Agent]
+    Alert[Alert Agent]
+    Report[Weather Report Agent]
+    Drift[Drift Agent]
+    Training[Candidate training workflow]
+    Ledger[(Forecast Ledger and event records)]
+    Checkpoint[(Durable graph checkpoint, backend TBD)]
+    LLM[Optional LLM phrasing]
+    Supervisor -->|Hourly run| Forecast
+    Forecast --> Ledger
+    Forecast --> Alert --> Ledger
+    Alert --> Drift
+    Drift -->|New alert exists| Report
+    Drift --> Ledger
+    Drift -->|Threshold, samples, cooldown, daily cap pass| Training
+    Supervisor -->|Daily run| Report
+    Report --> LLM
+    Report --> Ledger
+    Supervisor <--> Checkpoint

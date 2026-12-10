@@ -1,0 +1,270 @@
+"""Versioned U.S. EPA pollutant sub-index calculations.
+
+This module converts a previously validated pollutant averaging window into
+one EPA sub-index. It deliberately does not combine pollutant sub-indices into
+an overall AQI: source coverage, window completeness, reporting-area policy,
+and the approved pollutant set must be established by the calling pipeline.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
+from typing import Literal
+
+from agentweather.config import SUPPORTED_AQI_METHOD_VERSION
+
+Pollutant = Literal["pm2_5", "pm10", "o3", "co", "so2", "no2"]
+AveragingPeriod = Literal["1h", "8h", "24h"]
+AveragingBasis = Literal[
+    "24h_block_average",
+    "daily_max_1h",
+    "daily_max_8h_running_average",
+]
+
+
+class AqiMethodError(ValueError):
+    """Input does not satisfy the pinned EPA sub-index method."""
+
+
+@dataclass(frozen=True, slots=True)
+class PollutantWindow:
+    """One pollutant concentration already aggregated over its stated period."""
+
+    pollutant: Pollutant
+    concentration: Decimal
+    unit: str
+    averaging_period: AveragingPeriod
+    averaging_basis: AveragingBasis
+
+
+@dataclass(frozen=True, slots=True)
+class AqiSubIndex:
+    pollutant: Pollutant
+    averaging_period: AveragingPeriod
+    index: int
+    category: str
+    concentration_original: Decimal
+    concentration_truncated: Decimal
+    unit: str
+    method_version: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Breakpoint:
+    concentration_low: Decimal
+    concentration_high: Decimal
+    index_low: int
+    index_high: int
+
+
+def _bp(
+    concentration_low: str,
+    concentration_high: str,
+    index_low: int,
+    index_high: int,
+) -> _Breakpoint:
+    return _Breakpoint(
+        concentration_low=Decimal(concentration_low),
+        concentration_high=Decimal(concentration_high),
+        index_low=index_low,
+        index_high=index_high,
+    )
+
+
+_BREAKPOINTS: dict[tuple[Pollutant, AveragingPeriod], tuple[_Breakpoint, ...]] = {
+    ("pm2_5", "24h"): (
+        _bp("0.0", "9.0", 0, 50),
+        _bp("9.1", "35.4", 51, 100),
+        _bp("35.5", "55.4", 101, 150),
+        _bp("55.5", "125.4", 151, 200),
+        _bp("125.5", "225.4", 201, 300),
+        _bp("225.5", "325.4", 301, 500),
+    ),
+    ("pm10", "24h"): (
+        _bp("0", "54", 0, 50),
+        _bp("55", "154", 51, 100),
+        _bp("155", "254", 101, 150),
+        _bp("255", "354", 151, 200),
+        _bp("355", "424", 201, 300),
+        _bp("425", "604", 301, 500),
+    ),
+    ("o3", "8h"): (
+        _bp("0.000", "0.054", 0, 50),
+        _bp("0.055", "0.070", 51, 100),
+        _bp("0.071", "0.085", 101, 150),
+        _bp("0.086", "0.105", 151, 200),
+        _bp("0.106", "0.200", 201, 300),
+    ),
+    ("o3", "1h"): (
+        _bp("0.125", "0.164", 101, 150),
+        _bp("0.165", "0.204", 151, 200),
+        _bp("0.205", "0.404", 201, 300),
+        _bp("0.405", "0.604", 301, 500),
+    ),
+    ("co", "8h"): (
+        _bp("0.0", "4.4", 0, 50),
+        _bp("4.5", "9.4", 51, 100),
+        _bp("9.5", "12.4", 101, 150),
+        _bp("12.5", "15.4", 151, 200),
+        _bp("15.5", "30.4", 201, 300),
+        _bp("30.5", "50.4", 301, 500),
+    ),
+    ("so2", "1h"): (
+        _bp("0", "35", 0, 50),
+        _bp("36", "75", 51, 100),
+        _bp("76", "185", 101, 150),
+        _bp("186", "304", 151, 200),
+    ),
+    ("so2", "24h"): (
+        _bp("305", "604", 201, 300),
+        _bp("605", "1004", 301, 500),
+    ),
+    ("no2", "1h"): (
+        _bp("0", "53", 0, 50),
+        _bp("54", "100", 51, 100),
+        _bp("101", "360", 101, 150),
+        _bp("361", "649", 151, 200),
+        _bp("650", "1249", 201, 300),
+        _bp("1250", "2049", 301, 500),
+    ),
+}
+
+_UNITS: dict[Pollutant, str] = {
+    "pm2_5": "ug_m3",
+    "pm10": "ug_m3",
+    "o3": "ppm",
+    "co": "ppm",
+    "so2": "ppb",
+    "no2": "ppb",
+}
+
+_TRUNCATION: dict[Pollutant, Decimal] = {
+    "pm2_5": Decimal("0.1"),
+    "pm10": Decimal("1"),
+    "o3": Decimal("0.001"),
+    "co": Decimal("0.1"),
+    "so2": Decimal("1"),
+    "no2": Decimal("1"),
+}
+
+_BASIS: dict[tuple[Pollutant, AveragingPeriod], AveragingBasis] = {
+    ("pm2_5", "24h"): "24h_block_average",
+    ("pm10", "24h"): "24h_block_average",
+    ("o3", "8h"): "daily_max_8h_running_average",
+    ("o3", "1h"): "daily_max_1h",
+    ("co", "8h"): "daily_max_8h_running_average",
+    ("so2", "1h"): "daily_max_1h",
+    ("so2", "24h"): "24h_block_average",
+    ("no2", "1h"): "daily_max_1h",
+}
+
+
+def calculate_us_epa_subindex(
+    window: PollutantWindow,
+    *,
+    allow_ozone_1h: bool = False,
+) -> AqiSubIndex:
+    """Calculate one EPA sub-index from a validated, correctly averaged input.
+
+    ``allow_ozone_1h`` must only be enabled when the project method policy
+    allows this more precautionary alternative. SO2 1-hour values at or above
+    305 ppb and O3 8-hour values above 0.200 ppm need a different EPA window;
+    this function rejects those inputs rather than silently capping them.
+    """
+    if window.pollutant not in _UNITS:
+        raise AqiMethodError(f"Unsupported pollutant: {window.pollutant!r}")
+    if not isinstance(window.concentration, Decimal):
+        raise AqiMethodError("Pollutant concentration must be supplied as Decimal")
+    if not window.concentration.is_finite() or window.concentration < 0:
+        raise AqiMethodError("Pollutant concentration must be finite and non-negative")
+    expected_unit = _UNITS[window.pollutant]
+    if window.unit != expected_unit:
+        raise AqiMethodError(
+            f"{window.pollutant} requires normalized unit {expected_unit!r}, got {window.unit!r}"
+        )
+    expected_basis = _BASIS.get((window.pollutant, window.averaging_period))
+    if expected_basis is None:
+        raise AqiMethodError(
+            f"Unsupported EPA averaging period {window.averaging_period!r} for {window.pollutant}"
+        )
+    if window.averaging_basis != expected_basis:
+        raise AqiMethodError(
+            f"{window.pollutant} {window.averaging_period} requires basis {expected_basis!r}"
+        )
+    if window.pollutant == "o3" and window.averaging_period == "1h" and not allow_ozone_1h:
+        raise AqiMethodError("Ozone 1-hour AQI requires an explicitly enabled method policy")
+
+    quantum = _TRUNCATION[window.pollutant]
+    concentration = window.concentration.quantize(quantum, rounding=ROUND_DOWN)
+    if window.pollutant == "o3" and window.averaging_period == "1h" and concentration < Decimal(
+        "0.125"
+    ):
+        raise AqiMethodError("Ozone 1-hour values below 0.125 ppm have no EPA AQI sub-index")
+    if window.pollutant == "o3" and window.averaging_period == "8h" and concentration > Decimal(
+        "0.200"
+    ):
+        raise AqiMethodError(
+            "Ozone 8-hour values above 0.200 ppm require an eligible 1-hour window"
+        )
+    if window.pollutant == "so2" and window.averaging_period == "1h" and concentration >= Decimal(
+        "305"
+    ):
+        raise AqiMethodError("SO2 1-hour values at or above 305 ppb require the EPA 24-hour rule")
+    if window.pollutant == "so2" and window.averaging_period == "24h" and concentration < Decimal(
+        "305"
+    ):
+        raise AqiMethodError("SO2 24-hour values below 305 ppb do not define an EPA sub-index")
+
+    breakpoints = _BREAKPOINTS.get((window.pollutant, window.averaging_period))
+    if breakpoints is None:
+        raise AqiMethodError(
+            f"Unsupported EPA averaging period {window.averaging_period!r} for {window.pollutant}"
+        )
+    matched = next(
+        (
+            breakpoint
+            for breakpoint in breakpoints
+            if breakpoint.concentration_low <= concentration <= breakpoint.concentration_high
+        ),
+        None,
+    )
+    if matched is None:
+        if concentration > breakpoints[-1].concentration_high:
+            # EPA directs values above AQI 500 to continue using the same
+            # linear slope as the 301–500 segment.
+            matched = breakpoints[-1]
+        else:
+            raise AqiMethodError("Concentration falls outside the pinned EPA breakpoint table")
+
+    index_value = (
+        Decimal(matched.index_high - matched.index_low)
+        / (matched.concentration_high - matched.concentration_low)
+        * (concentration - matched.concentration_low)
+        + Decimal(matched.index_low)
+    )
+    index = int(index_value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    return AqiSubIndex(
+        pollutant=window.pollutant,
+        averaging_period=window.averaging_period,
+        index=index,
+        category=_category_for_index(index),
+        concentration_original=window.concentration,
+        concentration_truncated=concentration,
+        unit=window.unit,
+        method_version=SUPPORTED_AQI_METHOD_VERSION,
+    )
+
+
+def _category_for_index(index: int) -> str:
+    if index <= 50:
+        return "Good"
+    if index <= 100:
+        return "Moderate"
+    if index <= 150:
+        return "Unhealthy for Sensitive Groups"
+    if index <= 200:
+        return "Unhealthy"
+    if index <= 300:
+        return "Very Unhealthy"
+    return "Hazardous"

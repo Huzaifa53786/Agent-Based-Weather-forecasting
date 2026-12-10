@@ -1,0 +1,69 @@
+classDiagram
+    class SourceAdapter {
+      <<interface>>
+      +fetch(SourceQuery) Sequence~SourceValue~
+    }
+    class OpenMeteoWeatherAdapter
+    class OpenAQAdapter
+    class PipelineOrchestrator {
+      +ingest_window(query) IngestionResult
+      +backfill(window) BackfillResult
+    }
+    class Validator {
+      +validate(records) ValidationResult
+      +normalize(records) NormalizedRecords
+    }
+    class FeatureBuilder {
+      +build_row(location, origin, history) FeatureRow
+    }
+    class TargetBuilder {
+      +build_targets(history, horizon) Sequence~TargetRow~
+    }
+    class RecordStore {
+      <<interface>>
+      +write_raw(records, execution_id) int
+      +write_features(rows, execution_id) int
+      +write_targets(rows, execution_id) int
+    }
+    class HopsworksStore
+    class ModelTrainer {
+      +train_candidate(target, dataset, config) TrainingResult
+    }
+    class ModelEvaluator {
+      +evaluate_validation(candidate, naive_baseline, active, validation) EvaluationReport
+      +evaluate_frozen_test(model, protected_test) EvaluationReport
+    }
+    class ModelRegistry {
+      +load_active(target) RegisteredModel
+      +promote(candidate, decision) PromotionResult
+    }
+    class AgentWeatherGraph {
+      +invoke(state, checkpointer) AgentWeatherState
+    }
+    class Supervisor
+    class ForecastAgent
+    class AlertAgent
+    class ReportAgent
+    class DriftAgent
+    class ForecastLedger
+    SourceAdapter <|.. OpenMeteoWeatherAdapter
+    SourceAdapter <|.. OpenAQAdapter
+    RecordStore <|.. HopsworksStore
+    PipelineOrchestrator --> SourceAdapter
+    PipelineOrchestrator --> Validator
+    Validator --> FeatureBuilder
+    Validator --> TargetBuilder
+    FeatureBuilder --> RecordStore
+    TargetBuilder --> RecordStore
+    ModelTrainer --> RecordStore
+    ModelTrainer --> ModelEvaluator
+    ModelEvaluator --> ModelRegistry
+    AgentWeatherGraph --> Supervisor
+    AgentWeatherGraph --> ForecastAgent
+    AgentWeatherGraph --> AlertAgent
+    AgentWeatherGraph --> ReportAgent
+    AgentWeatherGraph --> DriftAgent
+    ForecastAgent --> ModelRegistry
+    ForecastAgent --> ForecastLedger
+    AlertAgent --> ForecastLedger
+    DriftAgent --> ModelTrainer

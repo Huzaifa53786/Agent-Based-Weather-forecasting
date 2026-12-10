@@ -1,0 +1,18 @@
+flowchart TD
+    Trigger[Daily schedule or qualified drift signal] --> Load[Load validated feature and target versions]
+    Load --> Split[Chronological train, validation, protected test split]
+    Split --> Baseline[24-hour-naive baseline]
+    Split --> Statistical[Statistical family]
+    Split --> Classical[Classical ML family]
+    Split --> Deep[Deep-learning family where appropriate]
+    Baseline --> Evaluate[Validation metrics: candidate, baseline, active model]
+    Statistical --> Evaluate
+    Classical --> Evaluate
+    Deep --> Evaluate
+    Evaluate --> Eligibility[Predeclared validation eligibility and promotion gate]
+    Eligibility -->|Pass| Freeze[Freeze candidate, preprocessing, and policy]
+    Freeze --> Test[One final protected-test evaluation; report only]
+    Test --> Registry[Register and promote from frozen validation decision]
+    Eligibility -->|Fail| Keep[Keep active model; record candidate result]
+    Registry --> Active[Active model version]
+    Keep --> Active

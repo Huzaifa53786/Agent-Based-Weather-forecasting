@@ -1,0 +1,11 @@
+flowchart LR
+    Hourly[Hourly schedule] --> Freshness[Check latest complete feature rows]
+    Freshness --> Schema[Check model and feature schema compatibility]
+    Schema --> Model[Load active registered model]
+    Model --> Predict[Predict at origin plus 24 hours]
+    Predict --> Validate[Validate units, ranges, target and AQI metadata]
+    Validate --> Ledger[(Forecast Ledger)]
+    Validate --> Alert[Alert Agent]
+    Ledger --> Dashboard[Dashboard read path]
+    Validate -->|Invalid or failed| Stale[Retain last valid forecast and mark stale]
+    Stale --> Dashboard

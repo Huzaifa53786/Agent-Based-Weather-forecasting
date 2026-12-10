@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | LLD-001 |
-| Version | 1.6 |
+| Version | 1.7 |
 | Status | Approved |
 | Date | 2026-12-10 |
 | Prepared by | AgentWeather Engineering Team |
@@ -351,6 +351,15 @@ def calculate_us_epa_subindex(
     *,
     allow_ozone_1h: bool = False,
 ) -> "AqiSubIndex": ...
+
+def build_daily_maximum_window(
+    pollutant: "Pollutant",
+    averaging_period: "AveragingPeriod",
+    hourly_values: Sequence["HourlyConcentration"],
+    *,
+    reporting_date: date,
+    timezone_name: str,
+) -> "PollutantWindow": ...
 ~~~
 
 | Pollutant | Period | Required basis | Canonical unit |
@@ -371,7 +380,7 @@ def calculate_us_epa_subindex(
 6. Return pollutant, averaging period, original and truncated concentration, unit, category, and method version with each sub-index.
 7. Combine supplied sub-indices by taking the highest index and recording the pollutant driver(s). Require an explicit, non-empty `required_pollutants` list and fail if any required pollutant has no valid window. This list is project coverage policy, not an EPA requirement that every area measure every pollutant. Missing inputs are not zero.
 
-AQI averaging windows and the required-pollutant policy must be fixed in configuration before training. EPA daily AQI uses 24 hourly values for particulate matter and a maximum 1-hour or 8-hour value over a 24-hour period for other pollutants. `build_pollutant_window` accepts only complete, contiguous hourly means with end-of-interval timestamps and canonical units; it does not fill gaps or select daily maxima. This is a conservative completeness rule and can omit windows that EPA would accept under its pollutant-specific missing-data rules. EPA reporting uses the highest pollutant index among pollutants measured for an area; pollutant coverage varies by area, and EPA's daily AirData report excludes SO2 because it can be highly localized. The project aggregator follows the maximum-index rule while requiring callers to declare which pollutants must be present for a particular estimate. The method version pins EPA's May 2024 Technical Assistance Document and the EPA Appendix G breakpoint basis, including the revised PM2.5 breakpoints. An instant provider field or European AQI is never relabeled as a U.S. EPA target. Daily AQI and the EPA real-time NowCast are distinct products; calculate a NowCast only when its hourly-input completeness and method rules are implemented and disclosed. The project has not yet configured its pollutant coverage policy or daily maximum selection, so no production AQI labels or forecasts are claimed.
+AQI averaging windows and the required-pollutant policy must be fixed in configuration before training. EPA daily AQI uses a 24-hour particulate-matter average and the daily maximum 1-hour or 8-hour value for other pollutants. `build_pollutant_window` accepts only complete, contiguous hourly means with end-of-interval timestamps and canonical units. `build_daily_maximum_window` selects the max for the reporting day: 17 ozone 8-hour periods starting from 07:00 through 23:00 local time, 24 CO 8-hour start hours, or 24 1-hour start hours. These builders require full hourly coverage and do not fill gaps; this conservative rule can omit windows EPA would accept under pollutant-specific completeness rules. They support 24-hour local days, which matches Karachi. EPA reporting uses the highest pollutant index among pollutants measured for an area; pollutant coverage varies by area, and EPA's daily AirData report excludes SO2 because it can be highly localized. The project aggregator follows the maximum-index rule while requiring callers to declare which pollutants must be present for a particular estimate. The method version pins EPA's May 2024 Technical Assistance Document and the EPA Appendix G breakpoint basis, including the revised PM2.5 breakpoints. An instant provider field or European AQI is never relabeled as a U.S. EPA target. Daily AQI and the EPA real-time NowCast are distinct products; calculate a NowCast only when its hourly-input completeness and method rules are implemented and disclosed. Pollutant-specific incomplete-window rules, the Karachi coverage policy, and source/station checks remain open, so no production AQI labels or forecasts are claimed.
 
 ## 9. Training, Evaluation, and Promotion
 
@@ -730,3 +739,4 @@ All web references accessed 2026-12-10.
 | 1.4 | 2026-12-10 | AgentWeather Engineering Team | Specify the implemented EPA sub-index calculator and preserve gates for full AQI aggregation and alternate O3/SO2 windows. |
 | 1.5 | 2026-12-10 | AgentWeather Engineering Team | Add an explicit-policy overall AQI aggregator and document the remaining pollutant-coverage and source-window gates. |
 | 1.6 | 2026-12-10 | AgentWeather Engineering Team | Add strict complete-hour window construction; daily maximum selection and EPA missing-data rules remain future work. |
+| 1.7 | 2026-12-10 | AgentWeather Engineering Team | Add local reporting-day maximum selection for supported 1-hour and 8-hour pollutant windows. |

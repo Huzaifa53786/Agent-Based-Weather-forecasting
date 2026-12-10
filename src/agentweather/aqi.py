@@ -1,17 +1,12 @@
-"""Versioned U.S. EPA pollutant sub-index calculations.
-
-This module converts a previously validated pollutant averaging window into
-one EPA sub-index. It deliberately does not combine pollutant sub-indices into
-an overall AQI: source coverage, window completeness, reporting-area policy,
-and the approved pollutant set must be established by the calling pipeline.
-"""
+"""Versioned U.S. EPA pollutant windows, sub-indices, and estimates."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 from typing import Literal, Sequence
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agentweather.config import SUPPORTED_AQI_METHOD_VERSION
 
@@ -37,6 +32,8 @@ class PollutantWindow:
     unit: str
     averaging_period: AveragingPeriod
     averaging_basis: AveragingBasis
+    window_start_utc: datetime | None = None
+    window_end_utc: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +55,8 @@ class AqiSubIndex:
     concentration_truncated: Decimal
     unit: str
     method_version: str
+    window_start_utc: datetime | None = None
+    window_end_utc: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +155,108 @@ def build_pollutant_window(
         unit=expected_unit,
         averaging_period=averaging_period,
         averaging_basis=averaging_basis,
+        window_start_utc=start_utc,
+        window_end_utc=end_utc,
     )
+
+
+def build_daily_maximum_window(
+    pollutant: Pollutant,
+    averaging_period: AveragingPeriod,
+    hourly_values: Sequence[HourlyConcentration],
+    *,
+    reporting_date: date,
+    timezone_name: str,
+) -> PollutantWindow:
+    """Return the daily maximum 1-hour or 8-hour window for one pollutant.
+
+    Ozone 8-hour windows use EPA's 17 local start hours from 07:00 through
+    23:00. CO 8-hour windows and supported 1-hour windows use each of the 24
+    local start hours. Only complete hourly windows are accepted.
+    """
+    basis = _BASIS.get((pollutant, averaging_period))
+    if basis == "daily_max_1h":
+        start_hours = range(24)
+    elif pollutant == "o3" and averaging_period == "8h":
+        start_hours = range(7, 24)
+    elif pollutant == "co" and averaging_period == "8h":
+        start_hours = range(24)
+    else:
+        raise AqiMethodError(
+            f"No daily maximum selection rule for {pollutant} {averaging_period}"
+        )
+
+    try:
+        timezone = ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise AqiMethodError(f"Unknown timezone: {timezone_name!r}") from exc
+    local_day_start = datetime.combine(reporting_date, time.min, tzinfo=timezone)
+    local_day_end = datetime.combine(
+        reporting_date + timedelta(days=1), time.min, tzinfo=timezone
+    )
+    day_start_utc = local_day_start.astimezone(UTC)
+    day_end_utc = local_day_end.astimezone(UTC)
+    if day_end_utc - day_start_utc != timedelta(hours=24):
+        raise AqiMethodError("Daily maximum selection requires a 24-hour local day")
+
+    period_hours = int(averaging_period[:-1])
+    candidate_bounds = [
+        (
+            day_start_utc + timedelta(hours=start_hour),
+            day_start_utc + timedelta(hours=start_hour + period_hours),
+        )
+        for start_hour in start_hours
+    ]
+    expected_ends = {
+        start + timedelta(hours=hour)
+        for start, _ in candidate_bounds
+        for hour in range(1, period_hours + 1)
+    }
+
+    expected_unit = _UNITS[pollutant]
+    values_by_end: dict[datetime, HourlyConcentration] = {}
+    for sample in hourly_values:
+        if sample.interval_end_utc.tzinfo is None or sample.interval_end_utc.utcoffset() is None:
+            raise AqiMethodError("Hourly concentration timestamps must be timezone-aware")
+        event_time = sample.interval_end_utc.astimezone(UTC)
+        if event_time not in expected_ends:
+            continue
+        if event_time in values_by_end:
+            raise AqiMethodError("Duplicate hourly concentration timestamp")
+        if sample.unit != expected_unit:
+            raise AqiMethodError(
+                f"{pollutant} requires normalized unit {expected_unit!r}, got {sample.unit!r}"
+            )
+        if not isinstance(sample.concentration, Decimal):
+            raise AqiMethodError("Hourly concentration must be supplied as Decimal")
+        if not sample.concentration.is_finite() or sample.concentration < 0:
+            raise AqiMethodError("Hourly concentration must be finite and non-negative")
+        values_by_end[event_time] = HourlyConcentration(
+            interval_end_utc=event_time,
+            concentration=sample.concentration,
+            unit=sample.unit,
+        )
+
+    missing = expected_ends.difference(values_by_end)
+    if missing:
+        raise AqiMethodError(
+            f"Daily maximum windows are incomplete: "
+            f"{len(missing)} of {len(expected_ends)} hourly values missing"
+        )
+
+    candidates = [
+        build_pollutant_window(
+            pollutant,
+            [
+                values_by_end[start + timedelta(hours=hour)]
+                for hour in range(1, period_hours + 1)
+            ],
+            window_start_utc=start,
+            window_end_utc=end,
+        )
+        for start, end in candidate_bounds
+    ]
+    return max(candidates, key=lambda window: window.concentration)
 
 
 def _bp(
@@ -354,6 +454,8 @@ def calculate_us_epa_subindex(
         concentration_truncated=concentration,
         unit=window.unit,
         method_version=SUPPORTED_AQI_METHOD_VERSION,
+        window_start_utc=window.window_start_utc,
+        window_end_utc=window.window_end_utc,
     )
 
 

@@ -5,9 +5,9 @@
 | Field | Value |
 |---|---|
 | Document ID | PP-001 |
-| Version | 1.7 |
+| Version | 1.8 |
 | Status | Approved |
-| Date | 2026-12-10 |
+| Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
 ## Table of Contents
@@ -34,7 +34,7 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | Phase 5 | Cross-document consistency audit and registers | Approved | [Audit](CROSS_DOCUMENT_CONSISTENCY_AUDIT.md), assumptions, decisions, progress, and traceability matrix | N/A; document review only | Source/service/threshold gates remain open | Continue to roadmap item 1 |
 | Implementation 1 | Repository, environment, configuration, and CI foundations | Complete | [README](../../README.md), [pyproject](../../pyproject.toml), [uv lock](../../uv.lock), [.env example](../../.env.example), [location registry](../../config/locations.toml), [configuration CLI](../../src/agentweather/cli.py), and [CI workflow](../../.github/workflows/ci.yml) | Configuration and syntax checks pass; test suite not added or run | GitHub remote is configured and the initial branch is synchronized; GitHub Actions CI has not been verified; automated tests and dependency/security review follow with behavior modules | Preserve the foundation while advancing implementation |
 | Implementation 2 | Domain records and Open-Meteo weather adapter | In Progress | [Domain records](../../src/agentweather/domain.py), [Open-Meteo adapter](../../src/agentweather/sources/open_meteo.py), [CLI](../../src/agentweather/cli.py), [provider config](../../src/agentweather/config.py), [LLD](../design/LLD.md) v1.3 | Syntax compilation and configuration check pass; tests not added or run | Live provider use remains subject to non-commercial terms and attribution; no ingestion, backfill, or AQI labels claimed | Continue source probe, storage contract, and pipeline integration |
-| Implementation 3 | EPA windows, pollutant sub-indices, and policy-gated overall index | In Progress | [AQI calculations](../../src/agentweather/aqi.py), [LLD](../design/LLD.md) v1.7, [AQI method config](../../src/agentweather/config.py) | Syntax compilation passes; tests not added or run | Strict windows and daily max selection are implemented; pollutant-specific EPA missing-data rules, Karachi coverage policy, and source/station rules remain open | Implement pollutant-specific completeness and SO2 alternate-window handling before labels or forecasts |
+| Implementation 3 | EPA windows, pollutant sub-indices, and policy-gated overall index | In Progress | [AQI calculations](../../src/agentweather/aqi.py), [LLD](../design/LLD.md) v1.8, [AQI method config](../../src/agentweather/config.py) | Syntax compilation passes; tests not added or run | SO2 alternate-window logic is implemented; pollutant-specific EPA missing-data rules, Karachi coverage policy, and source/station rules remain open | Add EPA pollutant-specific completeness handling and settle Karachi coverage before labels or forecasts |
 
 ## 3. Current Constraints
 
@@ -46,7 +46,7 @@ Track documentation phase status, files, verification evidence, issues, dependen
 - A full local `uv sync --locked --group dev` did not complete because package downloads stalled; `tzdata` alone was installed in the temporary venv for the configuration check. Ruff, mypy, and GitHub CI have not been run.
 - OpenAQ requires a key and source-by-source license and station checks. WAQI archive use is excluded because the current terms disallow redistribution of cached or archived data.
 - The AQI target remains gated on suitable pollutant windows. EPA daily AQI and real-time NowCast rules must not be conflated.
-- The AQI module builds strict complete-hour windows and daily maxima for supported 1-hour and 8-hour pollutants; EPA incomplete-window exceptions and a Karachi coverage policy remain open, so overall AQI labels and forecasts remain disabled.
+- The AQI module builds strict complete-hour windows, daily maxima for supported 1-hour and 8-hour pollutants, and the SO2 alternate-window sub-index; EPA incomplete-window exceptions and a Karachi coverage policy remain open, so overall AQI labels and forecasts remain disabled.
 
 ## 4. References
 
@@ -67,3 +67,4 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | 1.5 | 2026-12-10 | AgentWeather Engineering Team | Add policy-gated overall AQI aggregation using the highest supplied pollutant sub-index; project coverage policy and validated windows remain open. |
 | 1.6 | 2026-12-10 | AgentWeather Engineering Team | Add strict construction of complete 1-, 8-, and 24-hour pollutant windows; no tests or live data were run. |
 | 1.7 | 2026-12-10 | AgentWeather Engineering Team | Add local-day maximum selection for supported 1-hour and 8-hour pollutant windows. |
+| 1.8 | 2026-12-11 | AgentWeather Engineering Team | Implement EPA SO2 daily index selection and its fixed AQI 200 exception. |

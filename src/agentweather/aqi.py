@@ -373,31 +373,10 @@ def calculate_us_epa_subindex(
     305 ppb and O3 8-hour values above 0.200 ppm need a different EPA window;
     this function rejects those inputs rather than silently capping them.
     """
-    if window.pollutant not in _UNITS:
-        raise AqiMethodError(f"Unsupported pollutant: {window.pollutant!r}")
-    if not isinstance(window.concentration, Decimal):
-        raise AqiMethodError("Pollutant concentration must be supplied as Decimal")
-    if not window.concentration.is_finite() or window.concentration < 0:
-        raise AqiMethodError("Pollutant concentration must be finite and non-negative")
-    expected_unit = _UNITS[window.pollutant]
-    if window.unit != expected_unit:
-        raise AqiMethodError(
-            f"{window.pollutant} requires normalized unit {expected_unit!r}, got {window.unit!r}"
-        )
-    expected_basis = _BASIS.get((window.pollutant, window.averaging_period))
-    if expected_basis is None:
-        raise AqiMethodError(
-            f"Unsupported EPA averaging period {window.averaging_period!r} for {window.pollutant}"
-        )
-    if window.averaging_basis != expected_basis:
-        raise AqiMethodError(
-            f"{window.pollutant} {window.averaging_period} requires basis {expected_basis!r}"
-        )
+    concentration = _validate_window_concentration(window)
     if window.pollutant == "o3" and window.averaging_period == "1h" and not allow_ozone_1h:
         raise AqiMethodError("Ozone 1-hour AQI requires an explicitly enabled method policy")
 
-    quantum = _TRUNCATION[window.pollutant]
-    concentration = window.concentration.quantize(quantum, rounding=ROUND_DOWN)
     if window.pollutant == "o3" and window.averaging_period == "1h" and concentration < Decimal(
         "0.125"
     ):
@@ -459,6 +438,74 @@ def calculate_us_epa_subindex(
     )
 
 
+def _validate_window_concentration(window: PollutantWindow) -> Decimal:
+    if window.pollutant not in _UNITS:
+        raise AqiMethodError(f"Unsupported pollutant: {window.pollutant!r}")
+    if not isinstance(window.concentration, Decimal):
+        raise AqiMethodError("Pollutant concentration must be supplied as Decimal")
+    if not window.concentration.is_finite() or window.concentration < 0:
+        raise AqiMethodError("Pollutant concentration must be finite and non-negative")
+    expected_unit = _UNITS[window.pollutant]
+    if window.unit != expected_unit:
+        raise AqiMethodError(
+            f"{window.pollutant} requires normalized unit {expected_unit!r}, got {window.unit!r}"
+        )
+    expected_basis = _BASIS.get((window.pollutant, window.averaging_period))
+    if expected_basis is None:
+        raise AqiMethodError(
+            f"Unsupported EPA averaging period {window.averaging_period!r} for {window.pollutant}"
+        )
+    if window.averaging_basis != expected_basis:
+        raise AqiMethodError(
+            f"{window.pollutant} {window.averaging_period} requires basis {expected_basis!r}"
+        )
+    return window.concentration.quantize(_TRUNCATION[window.pollutant], rounding=ROUND_DOWN)
+
+
+def calculate_us_epa_so2_daily_subindex(
+    daily_max_1h: PollutantWindow | None,
+    daily_average_24h: PollutantWindow | None,
+) -> AqiSubIndex:
+    """Apply EPA's SO2 1-hour/24-hour breakpoint selection rule."""
+    hourly_value: Decimal | None = None
+    if daily_max_1h is not None:
+        if daily_max_1h.pollutant != "so2" or daily_max_1h.averaging_period != "1h":
+            raise AqiMethodError("Expected an SO2 daily maximum 1-hour window")
+        hourly_value = _validate_window_concentration(daily_max_1h)
+
+    daily_value: Decimal | None = None
+    if daily_average_24h is not None:
+        if daily_average_24h.pollutant != "so2" or daily_average_24h.averaging_period != "24h":
+            raise AqiMethodError("Expected an SO2 24-hour average window")
+        daily_value = _validate_window_concentration(daily_average_24h)
+
+    if daily_value is not None and daily_value >= Decimal("305"):
+        if daily_average_24h is None:
+            raise AqiMethodError("SO2 24-hour concentration window is required")
+        return calculate_us_epa_subindex(daily_average_24h)
+    if hourly_value is None or daily_max_1h is None:
+        raise AqiMethodError("SO2 requires a valid 1-hour window below the 24-hour rule")
+    if hourly_value < Decimal("305"):
+        return calculate_us_epa_subindex(daily_max_1h)
+    if daily_value is None:
+        raise AqiMethodError(
+            "SO2 daily maximum 1-hour values at or above 305 ppb require a 24-hour average"
+        )
+
+    return AqiSubIndex(
+        pollutant="so2",
+        averaging_period="1h",
+        index=200,
+        category=_category_for_index(200),
+        concentration_original=daily_max_1h.concentration,
+        concentration_truncated=hourly_value,
+        unit="ppb",
+        method_version=SUPPORTED_AQI_METHOD_VERSION,
+        window_start_utc=daily_max_1h.window_start_utc,
+        window_end_utc=daily_max_1h.window_end_utc,
+    )
+
+
 def calculate_us_epa_overall_aqi(
     windows: Sequence[PollutantWindow],
     *,
@@ -485,7 +532,6 @@ def calculate_us_epa_overall_aqi(
         raise AqiMethodError("At least one validated pollutant window is required")
 
     seen_windows: set[tuple[Pollutant, AveragingPeriod]] = set()
-    subindices: list[AqiSubIndex] = []
     for window in windows:
         window_key = (window.pollutant, window.averaging_period)
         if window_key in seen_windows:
@@ -493,9 +539,25 @@ def calculate_us_epa_overall_aqi(
                 f"Duplicate pollutant window: {window.pollutant} {window.averaging_period}"
             )
         seen_windows.add(window_key)
-        subindices.append(
-            calculate_us_epa_subindex(window, allow_ozone_1h=allow_ozone_1h)
+        if window.pollutant == "so2" and window.averaging_period not in {"1h", "24h"}:
+            raise AqiMethodError("SO2 overall AQI requires a 1-hour or 24-hour window")
+
+    so2_windows = [window for window in windows if window.pollutant == "so2"]
+    other_windows = [window for window in windows if window.pollutant != "so2"]
+    subindices = [
+        calculate_us_epa_subindex(window, allow_ozone_1h=allow_ozone_1h)
+        for window in other_windows
+    ]
+    if so2_windows:
+        so2_hourly = next(
+            (window for window in so2_windows if window.averaging_period == "1h"),
+            None,
         )
+        so2_daily = next(
+            (window for window in so2_windows if window.averaging_period == "24h"),
+            None,
+        )
+        subindices.append(calculate_us_epa_so2_daily_subindex(so2_hourly, so2_daily))
 
     available = {subindex.pollutant for subindex in subindices}
     missing = sorted(set(required) - available)

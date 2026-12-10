@@ -44,7 +44,7 @@ The initial GitHub Actions workflow checks formatting, lint, typing, Python synt
 
 Weather, air-quality, storage, registry, checkpoint, LLM, and dashboard services remain subject to the verification gates in the design documents. Keep provider tokens in local environment variables or protected repository/deployment secrets; the example environment file contains no credentials.
 
-The AQI calculation module currently produces pollutant sub-indices under the pinned EPA method. It does not produce an overall AQI until the pollutant set, averaging-window coverage, station/reporting-area policy, and alternate ozone/sulfur-dioxide rules are verified.
+The AQI module calculates pollutant sub-indices and can combine them into an estimate when the caller explicitly supplies a required-pollutant policy. It rejects missing required inputs and keeps every sub-index with the estimate. The project has not yet configured the pollutant coverage policy, averaging-window builder, or area-level source rules, so it does not generate production AQI labels or forecasts.
 
 ## License and attribution
 

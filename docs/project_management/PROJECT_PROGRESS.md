@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | PP-001 |
-| Version | 1.4 |
+| Version | 1.5 |
 | Status | Approved |
 | Date | 2026-12-10 |
 | Prepared by | AgentWeather Engineering Team |
@@ -32,21 +32,21 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | Phase 3 | Backend Schema and UI/UX Brief | Approved | [Backend Schema](../design/BACKEND_SCHEMA.md) v1.1; [UI/UX Brief](../design/UI_UX_BRIEF.md) | N/A; no implementation | Storage and dashboard read services remain unverified | Preserve implementation gates |
 | Phase 4 | Low-Level Design | Approved | [LLD](../design/LLD.md) v1.1 and LLD diagrams | N/A; no implementation | Feature manifest and source-specific thresholds remain gated | Implement incrementally |
 | Phase 5 | Cross-document consistency audit and registers | Approved | [Audit](CROSS_DOCUMENT_CONSISTENCY_AUDIT.md), assumptions, decisions, progress, and traceability matrix | N/A; document review only | Source/service/threshold gates remain open | Continue to roadmap item 1 |
-| Implementation 1 | Repository, environment, configuration, and CI foundations | Complete | [README](../../README.md), [pyproject](../../pyproject.toml), [uv lock](../../uv.lock), [.env example](../../.env.example), [location registry](../../config/locations.toml), [configuration CLI](../../src/agentweather/cli.py), and [CI workflow](../../.github/workflows/ci.yml) | Configuration and syntax checks pass; test suite not added or run | GitHub CI has not been run because this local checkout has no remote configured; automated tests and dependency/security review follow with behavior modules | Preserve the foundation while advancing implementation |
+| Implementation 1 | Repository, environment, configuration, and CI foundations | Complete | [README](../../README.md), [pyproject](../../pyproject.toml), [uv lock](../../uv.lock), [.env example](../../.env.example), [location registry](../../config/locations.toml), [configuration CLI](../../src/agentweather/cli.py), and [CI workflow](../../.github/workflows/ci.yml) | Configuration and syntax checks pass; test suite not added or run | GitHub remote is configured and the initial branch is synchronized; GitHub Actions CI has not been verified; automated tests and dependency/security review follow with behavior modules | Preserve the foundation while advancing implementation |
 | Implementation 2 | Domain records and Open-Meteo weather adapter | In Progress | [Domain records](../../src/agentweather/domain.py), [Open-Meteo adapter](../../src/agentweather/sources/open_meteo.py), [CLI](../../src/agentweather/cli.py), [provider config](../../src/agentweather/config.py), [LLD](../design/LLD.md) v1.3 | Syntax compilation and configuration check pass; tests not added or run | Live provider use remains subject to non-commercial terms and attribution; no ingestion, backfill, or AQI labels claimed | Continue source probe, storage contract, and pipeline integration |
-| Implementation 3 | EPA pollutant sub-index engine | In Progress | [AQI calculations](../../src/agentweather/aqi.py), [LLD](../design/LLD.md) v1.4, [AQI method config](../../src/agentweather/config.py) | Syntax compilation passes; tests not added or run | Overall AQI aggregation remains gated on pollutant set, valid windows, station/reporting-area coverage, and explicit O3/SO2 alternate-window policy | Continue validated window construction and overall-index contract |
+| Implementation 3 | EPA pollutant sub-index and policy-gated overall index | In Progress | [AQI calculations](../../src/agentweather/aqi.py), [LLD](../design/LLD.md) v1.5, [AQI method config](../../src/agentweather/config.py) | Syntax compilation passes; tests not added or run | Aggregator now requires an explicit pollutant set; the Karachi coverage policy, validated windows, and source/station rules remain open | Define pollutant coverage and implement validated window construction before labels or forecasts |
 
 ## 3. Current Constraints
 
 - Repository foundation code and configuration are now present; no tests have been added or run in this implementation step.
-- CI action versions are pinned to verified upstream commits. The workflow has not been executed on GitHub because this local checkout has no remote configured.
+- CI action versions are pinned to verified upstream commits. A GitHub remote is configured, but the workflow has not been verified in GitHub Actions.
 - Planned test cases in the traceability matrix are requirements for future implementation; they are not test evidence.
 - Unverified external capabilities and unresolved thresholds are listed in the consistency audit and assumptions register.
 - The weather adapter parses provider output with returned grid coordinates and UTC timestamps; no live query or archive download is claimed in this step.
 - A full local `uv sync --locked --group dev` did not complete because package downloads stalled; `tzdata` alone was installed in the temporary venv for the configuration check. Ruff, mypy, and GitHub CI have not been run.
 - OpenAQ requires a key and source-by-source license and station checks. WAQI archive use is excluded because the current terms disallow redistribution of cached or archived data.
 - The AQI target remains gated on suitable pollutant windows. EPA daily AQI and real-time NowCast rules must not be conflated.
-- The new calculation module returns individual pollutant sub-indices only; it does not create overall AQI labels or forecasts.
+- The AQI module can return a combined estimate only when its caller supplies an explicit required-pollutant set; the project has not approved a Karachi coverage policy or built source windows, so overall AQI labels and forecasts remain disabled.
 
 ## 4. References
 
@@ -64,3 +64,4 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | 1.2 | 2026-12-10 | AgentWeather Engineering Team | Recorded the scaffold, lockfile, local Git repository, and syntax compile. |
 | 1.3 | 2026-12-10 | AgentWeather Engineering Team | Added domain/source contracts, Open-Meteo weather adapter, OpenAQ credential configuration, and current source/AQI gates; no tests or live ingestion. |
 | 1.4 | 2026-12-10 | AgentWeather Engineering Team | Add a versioned EPA pollutant sub-index calculator; overall AQI remains gated and no tests or live data were run. |
+| 1.5 | 2026-12-10 | AgentWeather Engineering Team | Add policy-gated overall AQI aggregation using the highest supplied pollutant sub-index; project coverage policy and validated windows remain open. |

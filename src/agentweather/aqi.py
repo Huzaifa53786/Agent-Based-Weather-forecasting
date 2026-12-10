@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
-from typing import Literal
+from typing import Literal, Sequence
 
 from agentweather.config import SUPPORTED_AQI_METHOD_VERSION
 
@@ -47,6 +47,18 @@ class AqiSubIndex:
     concentration_original: Decimal
     concentration_truncated: Decimal
     unit: str
+    method_version: str
+
+
+@dataclass(frozen=True, slots=True)
+class AqiEstimate:
+    """Combined EPA-method estimate and the pollutant indices behind it."""
+
+    index: int
+    category: str
+    driver_pollutants: tuple[Pollutant, ...]
+    required_pollutants: tuple[Pollutant, ...]
+    subindices: tuple[AqiSubIndex, ...]
     method_version: str
 
 
@@ -252,6 +264,71 @@ def calculate_us_epa_subindex(
         concentration_original=window.concentration,
         concentration_truncated=concentration,
         unit=window.unit,
+        method_version=SUPPORTED_AQI_METHOD_VERSION,
+    )
+
+
+def calculate_us_epa_overall_aqi(
+    windows: Sequence[PollutantWindow],
+    *,
+    required_pollutants: Sequence[Pollutant],
+    allow_ozone_1h: bool = False,
+) -> AqiEstimate:
+    """Combine validated sub-indices while enforcing an explicit coverage policy.
+
+    EPA's overall AQI is the maximum pollutant sub-index among pollutants
+    measured for the area. ``required_pollutants`` is a separate project policy:
+    every listed pollutant must have a valid window before an estimate is emitted.
+    It must be configured by the caller; this module does not assume that every
+    area measures the same pollutants.
+    """
+    required = tuple(required_pollutants)
+    if not required:
+        raise AqiMethodError("At least one required pollutant must be configured")
+    if any(pollutant not in _UNITS for pollutant in required):
+        raise AqiMethodError("Required pollutants contain an unsupported pollutant")
+    if len(set(required)) != len(required):
+        raise AqiMethodError("Required pollutants must be unique")
+
+    if not windows:
+        raise AqiMethodError("At least one validated pollutant window is required")
+
+    seen_windows: set[tuple[Pollutant, AveragingPeriod]] = set()
+    subindices: list[AqiSubIndex] = []
+    for window in windows:
+        window_key = (window.pollutant, window.averaging_period)
+        if window_key in seen_windows:
+            raise AqiMethodError(
+                f"Duplicate pollutant window: {window.pollutant} {window.averaging_period}"
+            )
+        seen_windows.add(window_key)
+        subindices.append(
+            calculate_us_epa_subindex(window, allow_ozone_1h=allow_ozone_1h)
+        )
+
+    available = {subindex.pollutant for subindex in subindices}
+    missing = sorted(set(required) - available)
+    if missing:
+        names = ", ".join(missing)
+        raise AqiMethodError(f"Missing required pollutant windows: {names}")
+
+    subindices.sort(key=lambda item: (item.pollutant, item.averaging_period))
+    overall_index = max(subindex.index for subindex in subindices)
+    drivers = tuple(
+        sorted(
+            {
+                subindex.pollutant
+                for subindex in subindices
+                if subindex.index == overall_index
+            }
+        )
+    )
+    return AqiEstimate(
+        index=overall_index,
+        category=_category_for_index(overall_index),
+        driver_pollutants=drivers,
+        required_pollutants=tuple(sorted(required)),
+        subindices=tuple(subindices),
         method_version=SUPPORTED_AQI_METHOD_VERSION,
     )
 

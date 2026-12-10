@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | LLD-001 |
-| Version | 1.4 |
+| Version | 1.5 |
 | Status | Approved |
 | Date | 2026-12-10 |
 | Prepared by | AgentWeather Engineering Team |
@@ -369,9 +369,9 @@ def calculate_us_epa_subindex(
 4. Extend values above AQI 500 with the same slope as the 301–500 hazardous segment.
 5. Reject O3 8-hour values above 0.200 ppm, O3 1-hour values unless the explicit method option is enabled, and SO2 1-hour values at or above 305 ppb. Those cases require EPA's alternate window rules.
 6. Return pollutant, averaging period, original and truncated concentration, unit, category, and method version with each sub-index.
-7. Do not combine sub-indices into an overall AQI until the valid-window rules, station/reporting-area coverage, and approved pollutant set are configured. Missing inputs are not zero.
+7. Combine supplied sub-indices by taking the highest index and recording the pollutant driver(s). Require an explicit, non-empty `required_pollutants` list and fail if any required pollutant has no valid window. This list is project coverage policy, not an EPA requirement that every area measure every pollutant. Missing inputs are not zero.
 
-AQI averaging windows must be fixed in configuration before training. The method version pins EPA's May 2024 Technical Assistance Document and the EPA Appendix G breakpoint basis, including the revised PM2.5 breakpoints. An instant provider field or European AQI is never relabeled as a U.S. EPA target. Daily AQI and the EPA real-time NowCast are distinct products; calculate a NowCast only when its hourly-input completeness and method rules are implemented and disclosed. `aqi.py` calculates pollutant sub-indices only; it does not claim a complete area AQI.
+AQI averaging windows and the required-pollutant policy must be fixed in configuration before training. EPA reporting uses the highest pollutant index among pollutants measured for an area; pollutant coverage varies by area, and EPA's daily AirData report excludes SO2 because it can be highly localized. The project aggregator follows the maximum-index rule while requiring callers to declare which pollutants must be present for a particular estimate. The method version pins EPA's May 2024 Technical Assistance Document and the EPA Appendix G breakpoint basis, including the revised PM2.5 breakpoints. An instant provider field or European AQI is never relabeled as a U.S. EPA target. Daily AQI and the EPA real-time NowCast are distinct products; calculate a NowCast only when its hourly-input completeness and method rules are implemented and disclosed. The project has not yet configured its pollutant coverage policy or validated source windows, so no production AQI labels or forecasts are claimed.
 
 ## 9. Training, Evaluation, and Promotion
 
@@ -715,6 +715,7 @@ All web references accessed 2026-12-10.
 14. Streamlit Community Cloud: https://docs.streamlit.io/deploy/streamlit-community-cloud
 15. scikit-learn model evaluation: https://scikit-learn.org/stable/modules/model_evaluation.html
 16. SHAP documentation: https://shap.readthedocs.io/en/latest/
+17. U.S. EPA, About AirData Reports: https://www.epa.gov/outdoor-air-quality-data/about-airdata-reports
 
 ## 23. Revision History
 
@@ -726,3 +727,4 @@ All web references accessed 2026-12-10.
 | 1.2 | 2026-12-10 | AgentWeather Engineering Team | Record the repository, interpreter, package manager, configuration, and CI foundation. |
 | 1.3 | 2026-12-10 | AgentWeather Engineering Team | Add weather-source implementation details, current provider-use gates, OpenAQ as a pollutant-source candidate, and the EPA 2024 AQI method basis. |
 | 1.4 | 2026-12-10 | AgentWeather Engineering Team | Specify the implemented EPA sub-index calculator and preserve gates for full AQI aggregation and alternate O3/SO2 windows. |
+| 1.5 | 2026-12-10 | AgentWeather Engineering Team | Add an explicit-policy overall AQI aggregator and document the remaining pollutant-coverage and source-window gates. |

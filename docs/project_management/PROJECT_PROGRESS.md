@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | PP-001 |
-| Version | 4.0 |
+| Version | 4.1 |
 | Status | Local implementation complete; production gates remain open |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -25,7 +25,7 @@ This record tracks the local implementation against the approved brief, the evid
 | Features and model workflow | Complete for local development | Exact UTC +24-hour joins; lag and rolling features; circular wind handling; chronological train/validation/test; persistence baseline; validation-only promotion; protected-test reporting; artifact registry; permutation importance. Eligible weather models train on ERA5 reanalysis targets and are labelled experimental. UV and rain-probability model training is blocked because archived forecast outputs are not independent observations. |
 | Forecast, agents, drift, and alerts | Complete locally | Forecast ledger writes eight metric slots per location. Four deterministic LangGraph agents, local SQLite checkpointing, configured alert rules, and drift safeguards are implemented. Automatic drift retraining is disabled by default. |
 | Streamlit dashboard | Complete locally | Eight read-only pages with accessible empty/provenance states, forecast and source history views, model/drift/health evidence, and requested palette: `#790D16`, `#E5D3AF`, `#F5EFE1`, `#AEC4D4`. |
-| Verification | Local code checks passed; browser smoke check blocked | Ruff lint and format, mypy, Python compile, 17 regression tests, configuration check, and Git diff checks pass. The managed sandbox denied loopback sockets, so Streamlit HTTP health and rendered browser behavior remain unverified here. |
+| Verification | Local code checks passed; browser smoke check blocked | Ruff lint and format, mypy, Python compile, 19 regression tests, configuration check, and Git diff checks pass. The managed sandbox denied loopback sockets, so Streamlit HTTP health and rendered browser behavior remain unverified here. |
 
 ## 3. Remaining Production Gates
 
@@ -66,3 +66,4 @@ These checks exercise local code and synthetic fixtures. They do not establish l
 |---|---|---|---|
 | 1.0–3.2 | 2026-12-10 to 2026-12-11 | AgentWeather Engineering Team | Prior planning, source probes, and incremental implementation records; see Git history for detail. |
 | 4.0 | 2026-12-11 | AgentWeather Engineering Team | Consolidate the full local implementation, verification evidence, data-semantics safeguards, and remaining production gates. |
+| 4.1 | 2026-12-11 | AgentWeather Engineering Team | Record the location-filtered forecast fix, SQLite read/write coexistence test, and resilient provider ingestion when the optional UV unit label is unexpected. |

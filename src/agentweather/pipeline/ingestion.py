@@ -138,7 +138,31 @@ def ingest_live_forecast(
             values = adapter.fetch(query)
             fetched += persist_source_values(database_path, values)
         except (SourceFetchError, ValueError) as exc:
-            errors.append({"location_id": location.location_id, "error": str(exc)})
+            if isinstance(exc, SourceFetchError) and "unexpected unit for uv_index" in str(exc):
+                errors.append(
+                    {
+                        "location_id": location.location_id,
+                        "variable": "uv_index",
+                        "error": str(exc),
+                    }
+                )
+                core_variables = tuple(
+                    variable for variable in FORECAST_VARIABLES if variable != "uv_index"
+                )
+                core_query = SourceQuery(location, origin_utc, end, core_variables)
+                try:
+                    values = adapter.fetch(core_query)
+                    fetched += persist_source_values(database_path, values)
+                except (SourceFetchError, ValueError) as retry_exc:
+                    errors.append(
+                        {
+                            "location_id": location.location_id,
+                            "variable": "core_weather",
+                            "error": str(retry_exc),
+                        }
+                    )
+            else:
+                errors.append({"location_id": location.location_id, "error": str(exc)})
     summary: dict[str, object] = {
         "run_id": run_id,
         "origin_utc": origin_utc.isoformat(),

@@ -211,8 +211,11 @@ class OpenMeteoWeatherAdapter:
                 raise SourceFetchError(f"Open-Meteo response has an invalid {field} series")
             expected_unit = _FIELDS[variable][1]
             actual_unit = units.get(field)
-            if actual_unit != expected_unit:
-                raise SourceFetchError(f"Open-Meteo returned an unexpected unit for {field}")
+            if not _unit_matches(variable, actual_unit, expected_unit):
+                raise SourceFetchError(
+                    f"Open-Meteo returned an unexpected unit for {field}: "
+                    f"got {actual_unit!r}, expected {expected_unit!r}"
+                )
             for event_time, raw_value in zip(times, values, strict=True):
                 if event_time < start_utc or event_time >= end_utc:
                     continue
@@ -269,3 +272,13 @@ class OpenMeteoWeatherAdapter:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return None
         return float(value)
+
+
+def _unit_matches(variable: str, actual: Any, expected: str) -> bool:
+    """Match stable unit labels while tolerating provider label capitalization."""
+    if actual == expected:
+        return True
+    if variable == "uv_index" and isinstance(actual, str):
+        normalized = " ".join(actual.strip().casefold().replace("_", " ").split())
+        return normalized in {"index", "uv index"}
+    return False

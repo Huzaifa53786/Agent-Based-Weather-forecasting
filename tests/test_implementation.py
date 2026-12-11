@@ -8,6 +8,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -26,6 +27,7 @@ from agentweather.aqi import (
 from agentweather.config import ProjectSettings, load_location_registry
 from agentweather.domain import Location, SourceQuery, SourceValue
 from agentweather.drift.monitor import should_retrain
+from agentweather.errors import SourceFetchError
 from agentweather.models.training import train_target
 from agentweather.pipeline.features import (
     build_origin_features,
@@ -80,6 +82,66 @@ class ImplementationTests(unittest.TestCase):
             historical_forecast._selected_variables(("uv_index",)),
             [("uv_index", "uv_index")],
         )
+
+    def test_open_meteo_uv_index_unit_label_is_case_insensitive(self) -> None:
+        adapter = OpenMeteoWeatherAdapter("forecast")
+        location = Location("saddar", "Saddar", 24.86, 67.03, "Asia/Karachi")
+        start = datetime(2026, 12, 10, tzinfo=UTC)
+        end = start + timedelta(hours=1)
+        query = SourceQuery(location, start, end, ("uv_index",))
+        payload = {
+            "latitude": 24.875,
+            "longitude": 67.0,
+            "hourly": {"time": ["2026-12-10T00:00"], "uv_index": [5.0]},
+            "hourly_units": {"uv_index": "UV Index"},
+        }
+        values = adapter._parse_payload(payload, query, [("uv_index", "uv_index")], start, end)
+        self.assertEqual(values[0].unit, "index")
+
+    def test_live_forecast_keeps_core_metrics_if_uv_unit_is_rejected(self) -> None:
+        from agentweather.pipeline.forecasting import OUTPUTS, run_forecast_agent
+
+        origin = datetime(2026, 12, 11, 12, tzinfo=UTC)
+
+        def fake_fetch(_adapter: OpenMeteoWeatherAdapter, query: SourceQuery) -> list[SourceValue]:
+            if "uv_index" in query.variables:
+                raise SourceFetchError(
+                    "Open-Meteo returned an unexpected unit for uv_index: got 'unknown'"
+                )
+            return [
+                SourceValue(
+                    location_id=query.location.location_id,
+                    source_id="open_meteo",
+                    source_product="open_meteo_forecast_best_match",
+                    event_time_utc=origin + timedelta(hours=24),
+                    fetched_at_utc=origin,
+                    variable=variable,
+                    value=Decimal("1"),
+                    unit=OUTPUTS[variable],
+                    semantics="forecast",
+                )
+                for variable in query.variables
+            ]
+
+        with patch(
+            "agentweather.pipeline.ingestion.OpenMeteoWeatherAdapter.fetch",
+            autospec=True,
+            side_effect=fake_fetch,
+        ):
+            result = run_forecast_agent(
+                self.registry,
+                self.database_path,
+                origin_utc=origin,
+                fetch_live=True,
+            )
+
+        self.assertEqual(result["available_count"], 30)
+        self.assertEqual(result["source_fallback_count"], 30)
+        self.assertEqual(result["ingestion"]["error_count"], 5)
+        clifton = latest_forecasts(self.database_path, location_id="clifton_beach")
+        statuses = {item["metric"]: item["status"] for item in clifton}
+        self.assertEqual(statuses["temperature_c"], "provider_forecast")
+        self.assertEqual(statuses["uv_index"], "unavailable")
 
     def test_storage_upserts_are_idempotent_and_retain_lineage(self) -> None:
         moment = datetime(2026, 12, 10, tzinfo=UTC)

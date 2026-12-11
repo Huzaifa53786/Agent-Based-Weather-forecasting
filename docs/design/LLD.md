@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | LLD-001 |
-| Version | 2.3 |
+| Version | 2.4 |
 | Status | Approved design; implementation realization recorded |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -588,7 +588,7 @@ Use deterministic idempotency keys for source rows, features, targets, forecasts
 
 ## 18. Testing Procedure
 
-The current local suite uses synthetic records and local temporary SQLite databases. It covers EPA 2026 breakpoint truncation, ozone policy, the SO2 rule, complete hourly windows and provenance, adapter parsing, replay-safe writes, exact timestamp joins, circular wind features, drift safeguards, model training, forecast-ledger writes, and a no-network daily graph run. Ruff, formatting, mypy, Python compilation, configuration validation, and the regression suite form local CI. These checks do not establish live provider availability, independent forecast skill, or hosted behavior.
+The current local suite uses synthetic records and local temporary SQLite databases. It covers EPA 2026 breakpoint truncation, ozone policy, the SO2 rule, complete hourly windows and provenance, provider unit normalization and optional-UV failure fallback, replay-safe writes, exact timestamp joins, circular wind features, drift safeguards, model training, forecast-ledger writes, and a no-network daily graph run. Ruff, formatting, mypy, Python compilation, configuration validation, and the regression suite form local CI. These checks do not establish live provider availability, independent forecast skill, or hosted behavior.
 
 | Test level | Current evidence | Remaining validation |
 |---|---|
@@ -729,3 +729,4 @@ All web references accessed 2026-12-11.
 | 2.1 | 2026-12-11 | AgentWeather Engineering Team | Load ignored local .env values for CLI configuration, with process environment values taking precedence. |
 | 2.2 | 2026-12-11 | AgentWeather Engineering Team | Retry transient OpenAQ HTTP failures and preserve partial sensor-history results when candidate endpoints fail. |
 | 2.3 | 2026-12-11 | AgentWeather Engineering Team | Record the local implementation modules, verification coverage, ERA5 label semantics, blocked UV/rain-probability/AQI training, experimental forecast status, requested Streamlit palette, and remaining production gates. |
+| 2.4 | 2026-12-11 | AgentWeather Engineering Team | Qualify the dashboard’s location-filtered forecast query and preserve core forecast metrics when the provider rejects the optional UV unit. |

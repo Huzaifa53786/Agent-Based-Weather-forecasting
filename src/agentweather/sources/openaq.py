@@ -450,9 +450,15 @@ class OpenAQSensorHistoryProbe(_OpenAQClient):
 
                 for result_value in results:
                     result = self._require_object(result_value, "hourly measurement")
-                    datetime_from = result.get("datetimeFrom")
+                    period = result.get("period")
+                    period = period if isinstance(period, dict) else {}
+                    datetime_from = period.get("datetimeFrom")
                     if not isinstance(datetime_from, dict):
-                        raise SourceFetchError("OpenAQ hourly record is missing datetimeFrom")
+                        datetime_from = result.get("datetimeFrom")
+                    if not isinstance(datetime_from, dict):
+                        raise SourceFetchError(
+                            "OpenAQ hourly record has no period.datetimeFrom timestamp"
+                        )
                     timestamp_text = self._optional_text(datetime_from.get("utc"))
                     timestamp = self._parse_api_datetime(timestamp_text)
                     bucket = timestamp.replace(minute=0, second=0, microsecond=0)

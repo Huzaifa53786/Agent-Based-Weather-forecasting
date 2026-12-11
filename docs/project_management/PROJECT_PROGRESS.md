@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | PP-001 |
-| Version | 2.6 |
+| Version | 2.7 |
 | Status | Approved |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -84,3 +84,4 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | 2.4 | 2026-12-11 | AgentWeather Engineering Team | Review a clipped user-provided Kemari catalog capture and record TDF MagnifiScience Centre as a provisional lead only. |
 | 2.5 | 2026-12-11 | AgentWeather Engineering Team | Compare a full five-area catalog capture, record provisional nearest-current leads, and keep AQI production gated on hourly coverage, rights, and pollutant policy. |
 | 2.6 | 2026-12-11 | AgentWeather Engineering Team | Add a rate-paced OpenAQ hourly history probe that reports gaps and coverage metrics without printing or storing measurement values. |
+| 2.7 | 2026-12-11 | AgentWeather Engineering Team | Handle the OpenAQ hourly response timestamp nested under `period.datetimeFrom`. |

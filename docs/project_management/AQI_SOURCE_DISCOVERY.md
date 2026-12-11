@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Document ID | AQI-SD-001 |
-| Version | 1.3 |
-| Status | Five-area catalog and owner-run hourly coverage reviewed; source approval pending |
+| Version | 1.4 |
+| Status | Five-area catalog, hourly coverage, and fallback candidates reviewed; source approval pending |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
@@ -73,6 +73,15 @@ The location metadata endpoint failed for Malir candidate 6346774 and Kemari can
 
 **Coverage decision:** Malir alternate 4838712 is the strongest provisional history candidate by aggregate coverage, but it still misses 21.413% of requested hours and has a 1,087-hour gap. None of the returned histories provides continuous coverage for the full interval. These are screening results only; daily complete-window availability has not been calculated, and no station assignment, AQI label source, or training dataset is approved. Review the physical-area mapping, upstream rights/attribution, and daily-window coverage before selecting a source.
 
+The owner reran only locations 6346774 and 6135449 over the same interval. Both sensor-list endpoints returned HTTP 500 again. Treat these two candidate endpoints as unavailable for this comparison and avoid repeated retries until OpenAQ recovers or provides guidance. The catalog capture suggests two current fallback candidates for a new coverage probe:
+
+| Target area to review | Candidate | Distance | PM2.5 sensor | Catalog owner / provider | Listed last update UTC | License |
+|---|---|---:|---:|---|---|---|
+| Malir / Jinnah Airport | [Engr Muzaffar Malir Cantonment, Askari 5 (4840233)](https://explore.openaq.org/locations/4840233) | 4.88 km | 13409122 | The Urban Unit / AirGradient | 2026-12-10 20:00 | CC BY 4.0 |
+| Kemari / Port | Karachi Metropolitan Corporation (4803209) | 5.55 km | 13377694 | The Urban Unit / AirGradient | 2026-12-10 15:00 | CC BY 4.0 |
+
+These catalog entries have not had sensor history probed and are not station assignments. The distances are screening data only. Confirm location identity with the owner and assess physical representativeness before using either candidate.
+
 ## Evidence required to approve a station map
 
 For each of the five configured locations, the source probe must record:
@@ -97,9 +106,11 @@ All web references accessed 2026-12-11.
 7. OpenAQ, [anonymous AWS archive access](https://docs.openaq.org/aws/quick-start).
 8. Owner-run OpenAQ catalog probe output pasted into the project chat on 2026-12-11; full five-area metadata capture, no measurement data.
 9. Owner-run OpenAQ hourly coverage summary pasted into the project chat on 2026-12-11; four sensor summaries and two HTTP 500 endpoint errors, no measurement values.
+10. Owner-run targeted retry pasted into the project chat on 2026-12-11; the same two sensor-list endpoints returned HTTP 500.
 
 ## Revision History
 
 | Version | Date | Change |
 |---|---|---|
 | 1.3 | 2026-12-11 | Add owner-run PM2.5 history coverage and gap findings; keep source approval gated. |
+| 1.4 | 2026-12-11 | Record repeated HTTP 500 responses and select catalog-based Malir and Kemari fallback candidates for probing. |

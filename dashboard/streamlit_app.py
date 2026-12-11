@@ -15,6 +15,7 @@ for import_path in (PROJECT_ROOT, PROJECT_ROOT / "src"):
         sys.path.insert(0, str(import_path))
 
 from agentweather.agents.domain_agents import (  # noqa: E402
+    alert_agent_node,
     forecast_agent_node,
     report_agent_node,
 )
@@ -62,6 +63,7 @@ def _refresh_selected_area_forecast() -> None:
             }
             st.cache_data.clear()
             return
+        result_state = alert_agent_node(result_state, settings)
         report_agent_node(result_state, settings)
         st.session_state["area_forecast_refresh"] = {
             "location_id": area_id,
@@ -93,11 +95,11 @@ st.sidebar.selectbox(
     key="area_id",
     on_change=_refresh_selected_area_forecast,
 )
-st.sidebar.caption("Weather source: Open-Meteo · attribution required")
+st.sidebar.caption("Weather by Open-Meteo · air quality by CAMS Global via Open-Meteo")
 st.sidebar.caption("Selecting an area fetches and saves a fresh forecast for that area.")
 if st.sidebar.button("Refresh selected area now", use_container_width=True):
     _refresh_selected_area_forecast()
-st.sidebar.caption("AQI is unavailable until its station source and mapping are approved.")
+st.sidebar.caption("AQI uses a CAMS global model grid; it is not a station reading.")
 refresh = st.session_state.get("area_forecast_refresh")
 if refresh and refresh.get("location_id") == st.session_state["area_id"]:
     if refresh.get("status") == "complete":

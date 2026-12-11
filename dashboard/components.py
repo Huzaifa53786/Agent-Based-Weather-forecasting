@@ -78,7 +78,15 @@ def metric_grid(records: list[dict]) -> None:
                     status = str(row.get("status", "unknown")).replace("_", " ").title()
                     model = row.get("model_version")
                     source = row.get("source_id") or "source unavailable"
+                    source_product = row.get("provenance", {}).get("source_product", "")
+                    if "cams_global" in source_product:
+                        source = "CAMS Global grid via Open-Meteo"
                     st.caption(f"{status} · {source}" + (f" · {model}" if model else ""))
+                    if metric == "aqi" and source_product:
+                        st.caption("Area-grid estimate · not a station reading")
+                    source_offset = row.get("provenance", {}).get("target_offset_minutes")
+                    if source_offset:
+                        st.caption(f"Nearest source step: {source_offset:+} min from target")
                     st.caption(f"Target: {karachi_time(row.get('target_time_utc'))}")
 
 
@@ -158,6 +166,10 @@ def source_chart(frame: pd.DataFrame, *, variable: str) -> None:
 
 
 def _format_value(metric: str, value: float) -> str:
+    if metric == "aqi":
+        return f"{round(value)} · {_aqi_category(value)}"
+    if metric == "uv_index":
+        return f"{value:.1f} · {_uv_category(value)}"
     if metric == "wind_direction_deg":
         compass = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         return f"{value:.0f}° {compass[round(value / 45) % 8]}"
@@ -170,3 +182,30 @@ def _format_value(metric: str, value: float) -> str:
     if metric == "wind_speed_m_s":
         return f"{value:.1f} m/s"
     return f"{value:.1f} {'' if metric == 'uv_index' else 'AQI'}".strip()
+
+
+def _aqi_category(value: float) -> str:
+    index = round(value)
+    if index <= 50:
+        return "Good"
+    if index <= 100:
+        return "Moderate"
+    if index <= 150:
+        return "Unhealthy for sensitive groups"
+    if index <= 200:
+        return "Unhealthy"
+    if index <= 300:
+        return "Very unhealthy"
+    return "Hazardous"
+
+
+def _uv_category(value: float) -> str:
+    if value < 3:
+        return "Low"
+    if value < 6:
+        return "Moderate"
+    if value < 8:
+        return "High"
+    if value < 11:
+        return "Very high"
+    return "Extreme"

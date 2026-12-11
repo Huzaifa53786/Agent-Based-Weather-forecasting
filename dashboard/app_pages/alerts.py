@@ -10,6 +10,8 @@ registry = st.session_state.agentweather_registry
 area_id = selected_location()
 area = next(item for item in registry.locations if item.location_id == area_id)
 page_header("Alerts", f"Deterministic rules for {area.name}")
+condition_rows = forecasts(str(settings.database_path), area_id)
+current_forecast_ids = {row["forecast_id"] for row in condition_rows}
 
 alert_events = [
     item
@@ -17,11 +19,33 @@ alert_events = [
     if item.get("location_id") == area_id
     and item.get("status") == "active"
     and alert_is_current(item)
+    and item.get("payload", {}).get("forecast_id") in current_forecast_ids
 ]
+evaluation_events = [
+    item
+    for item in events(str(settings.database_path), "alert_evaluation", 500)
+    if item.get("location_id") == area_id
+    and item.get("payload", {}).get("forecast_id") in current_forecast_ids
+]
+latest_evaluations = {}
+for item in evaluation_events:
+    latest_evaluations.setdefault(item["payload"].get("rule_id"), item)
+
+summary_columns = st.columns(3)
+summary_columns[0].metric("Active notices", len(alert_events))
+summary_columns[1].metric("Rules evaluated", len(latest_evaluations))
+summary_columns[2].metric(
+    "Unavailable checks",
+    sum(item["status"] == "unavailable" for item in latest_evaluations.values()),
+)
+
 if not alert_events:
-    st.info("No active alert records exist for this area.")
+    if latest_evaluations:
+        st.info("No configured threshold is crossed by the selected forecast.")
+    else:
+        st.info("No threshold checks are stored yet. Refresh this area to evaluate its forecast.")
     st.warning(
-        "No approved threshold rules are configured. This does not mean that conditions are safe."
+        "These are informational, model-based notices—not official warnings or a safety clearance."
     )
 else:
     rows = []
@@ -35,6 +59,7 @@ else:
                 "Threshold": f"{payload.get('operator')} {payload.get('threshold')} {payload.get('unit')}",
                 "Audience": payload.get("audience"),
                 "Target time": karachi_time(payload.get("target_time_utc")),
+                "Source offset (min)": payload.get("source_offset_minutes"),
                 "Rule": payload.get("rule_id"),
                 "Source": payload.get("source_reference"),
             }
@@ -56,8 +81,34 @@ else:
             )
             st.write(f"Forecast record: {payload.get('forecast_id')}")
 
+st.subheader("Threshold checks for this forecast")
+if latest_evaluations:
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Metric": item["payload"].get("metric"),
+                    "Forecast value": item["payload"].get("value"),
+                    "Rule": item["payload"].get("rule_id"),
+                    "Threshold": (
+                        f"{item['payload'].get('operator')} "
+                        f"{item['payload'].get('threshold')} {item['payload'].get('unit')}"
+                    ),
+                    "Result": item["status"].replace("_", " ").title(),
+                    "Target (PKT)": karachi_time(item["payload"].get("target_time_utc")),
+                    "Source offset (min)": item["payload"].get("source_offset_minutes"),
+                }
+                for item in latest_evaluations.values()
+            ]
+        ),
+        hide_index=True,
+        use_container_width=True,
+        alt="Configured AQI and UV thresholds, values checked, and trigger status for the latest forecast.",
+    )
+else:
+    st.info("Threshold results will appear after the selected area is refreshed.")
+
 st.subheader("Latest forecast conditions · not an alert assessment")
-condition_rows = forecasts(str(settings.database_path), area_id)
 if condition_rows:
     st.dataframe(
         pd.DataFrame(

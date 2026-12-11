@@ -32,6 +32,7 @@ st.subheader("Recent operations")
 for event_type in (
     "ingestion",
     "ingestion_forecast",
+    "ingestion_air_quality",
     "workflow",
     "training",
     "report",
@@ -46,7 +47,7 @@ st.subheader("External gates")
 gates = [
     (
         "AQI",
-        "Unavailable: no approved pollutant coverage, complete windows, or area-to-station map.",
+        "Area-level U.S. AQI forecast uses Open-Meteo's CAMS Global model grid; station-measured AQI is not configured.",
     ),
     (
         "Open-Meteo terms",

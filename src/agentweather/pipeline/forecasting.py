@@ -11,7 +11,11 @@ from uuid import uuid4
 from agentweather.config import LocationRegistry
 from agentweather.models.prediction import predict_active_models
 from agentweather.pipeline.features import FEATURE_SCHEMA_VERSION
-from agentweather.pipeline.ingestion import ingest_live_forecast
+from agentweather.pipeline.ingestion import (
+    AIR_QUALITY_FORECAST_VARIABLES,
+    ingest_live_air_quality_forecast,
+    ingest_live_forecast,
+)
 from agentweather.storage.sqlite import (
     insert_forecast_rows,
     read_weather_rows,
@@ -47,8 +51,15 @@ def run_forecast_agent(
     target_time = origin + timedelta(hours=24)
     run = run_id or str(uuid4())
     ingestion = None
+    air_quality_ingestion = None
     if fetch_live:
         ingestion = ingest_live_forecast(
+            registry,
+            database_path,
+            origin,
+            location_ids=location_ids,
+        )
+        air_quality_ingestion = ingest_live_air_quality_forecast(
             registry,
             database_path,
             origin,
@@ -77,6 +88,12 @@ def run_forecast_agent(
         start_utc=target_time,
         variables=WEATHER_MODEL_TARGETS,
     )
+    air_quality_rows = read_weather_rows(
+        database_path,
+        location_id=selected_locations[0].location_id if len(selected_locations) == 1 else None,
+        start_utc=target_time - timedelta(hours=3),
+        variables=AIR_QUALITY_FORECAST_VARIABLES,
+    )
     direct_predictions: dict[str, dict[str, dict[str, Any]]] = {}
     for row in source_rows:
         if row["semantics"] != "forecast" or row["event_time_utc"] != target_time.isoformat():
@@ -85,6 +102,26 @@ def run_forecast_agent(
             continue
         direct_predictions.setdefault(row["location_id"], {})[row["variable"]] = row
 
+    air_quality_predictions: dict[str, dict[str, dict[str, Any]]] = {}
+    air_quality_metric_by_variable = {"aqi": "aqi", "uv_index_cams": "uv_index"}
+    for row in air_quality_rows:
+        if row["semantics"] != "forecast" or row["quality_status"] != "valid":
+            continue
+        metric = air_quality_metric_by_variable.get(row["variable"])
+        if metric is None or row["value"] is None:
+            continue
+        source_time = datetime.fromisoformat(row["event_time_utc"].replace("Z", "+00:00"))
+        if abs(source_time - target_time) > timedelta(hours=2):
+            continue
+        existing = air_quality_predictions.setdefault(row["location_id"], {}).get(metric)
+        if existing is not None:
+            existing_time = datetime.fromisoformat(
+                existing["event_time_utc"].replace("Z", "+00:00")
+            )
+            if abs(existing_time - target_time) <= abs(source_time - target_time):
+                continue
+        air_quality_predictions[row["location_id"]][metric] = row
+
     created = datetime.now(UTC).isoformat()
     forecast_rows: list[dict[str, Any]] = []
     for location in selected_locations:
@@ -92,13 +129,22 @@ def run_forecast_agent(
             result: dict[str, Any]
             model_record = model_predictions.get(metric, {})
             if metric == "aqi":
-                result = {
-                    "status": "unavailable",
-                    "reason": (
-                        "No approved multi-pollutant station source and area map; "
-                        "the EPA method is configured but cannot produce a verified label."
-                    ),
-                }
+                source_row = air_quality_predictions.get(location.location_id, {}).get("aqi")
+                if source_row is None:
+                    result = {
+                        "status": "unavailable",
+                        "reason": (
+                            "No valid Open-Meteo/CAMS U.S. AQI forecast is available "
+                            "near the target time."
+                        ),
+                    }
+                else:
+                    result = {
+                        "status": "provider_forecast",
+                        "value": float(source_row["value"]),
+                        "source_id": source_row["source_id"],
+                        "provenance": _air_quality_provenance(source_row, target_time),
+                    }
             elif model_record.get(
                 "status"
             ) == "available" and location.location_id in model_record.get("predictions", {}):
@@ -136,6 +182,18 @@ def run_forecast_agent(
                         "fetched_at_utc": source_row["fetched_at_utc"],
                         "source_metadata": json.loads(source_row["source_metadata_json"]),
                     },
+                }
+            elif (
+                metric == "uv_index"
+                and location.location_id in air_quality_predictions
+                and "uv_index" in air_quality_predictions[location.location_id]
+            ):
+                source_row = air_quality_predictions[location.location_id]["uv_index"]
+                result = {
+                    "status": "provider_forecast",
+                    "value": float(source_row["value"]),
+                    "source_id": source_row["source_id"],
+                    "provenance": _air_quality_provenance(source_row, target_time),
                 }
             else:
                 result = {
@@ -177,6 +235,25 @@ def run_forecast_agent(
         ),
         "aqi_status": "unavailable",
         "ingestion": ingestion,
+        "air_quality_ingestion": air_quality_ingestion,
     }
+    result["aqi_status"] = next(row["status"] for row in forecast_rows if row["metric"] == "aqi")
     record_event(database_path, "forecast", "partial", result, run_id=run)
     return result
+
+
+def _air_quality_provenance(source_row: dict[str, Any], target_time: datetime) -> dict[str, Any]:
+    metadata = json.loads(source_row["source_metadata_json"])
+    subindices = metadata.pop("aqi_subindices_json", None)
+    if subindices:
+        metadata["aqi_pollutant_subindices"] = json.loads(subindices)
+    source_time = datetime.fromisoformat(source_row["event_time_utc"].replace("Z", "+00:00"))
+    return {
+        "source_product": source_row["source_product"],
+        "semantics": source_row["semantics"],
+        "grid_latitude": source_row["grid_latitude"],
+        "grid_longitude": source_row["grid_longitude"],
+        "source_time_utc": source_time.isoformat(),
+        "target_offset_minutes": round((source_time - target_time).total_seconds() / 60),
+        "source_metadata": metadata,
+    }

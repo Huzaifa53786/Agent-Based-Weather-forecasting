@@ -12,6 +12,7 @@ from agentweather.config import LocationConfig, LocationRegistry
 from agentweather.domain import Location, SourceQuery
 from agentweather.errors import SourceFetchError
 from agentweather.sources.open_meteo import OpenMeteoWeatherAdapter
+from agentweather.sources.open_meteo_air_quality import OpenMeteoAirQualityAdapter
 from agentweather.storage.sqlite import persist_source_values, record_event
 
 ARCHIVE_VARIABLES = (
@@ -25,6 +26,16 @@ HISTORICAL_FORECAST_VARIABLES = ("precipitation_probability_pct", "uv_index")
 FORECAST_VARIABLES = (
     *ARCHIVE_VARIABLES,
     *HISTORICAL_FORECAST_VARIABLES,
+)
+AIR_QUALITY_FORECAST_VARIABLES = (
+    "aqi",
+    "aqi_pm2_5",
+    "aqi_pm10",
+    "aqi_no2",
+    "aqi_ozone",
+    "aqi_so2",
+    "aqi_co",
+    "uv_index_cams",
 )
 
 
@@ -192,6 +203,65 @@ def ingest_live_forecast(
     record_event(
         database_path,
         "ingestion_forecast",
+        str(summary["status"]),
+        summary,
+        run_id=run_id,
+    )
+    return summary
+
+
+def ingest_live_air_quality_forecast(
+    registry: LocationRegistry,
+    database_path: Path,
+    origin_utc: datetime,
+    *,
+    location_ids: tuple[str, ...] | None = None,
+) -> dict[str, object]:
+    """Persist CAMS grid U.S. AQI sub-indices and a UV fallback forecast."""
+    if origin_utc.tzinfo is None or origin_utc.utcoffset() is None:
+        raise ValueError("origin_utc must be timezone-aware")
+    origin_utc = origin_utc.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    end = origin_utc + timedelta(hours=49)
+    configured_locations = registry.locations
+    if location_ids is not None:
+        requested = set(location_ids)
+        available = {item.location_id for item in registry.locations}
+        unknown = requested - available
+        if unknown:
+            raise ValueError(f"Unknown location IDs: {', '.join(sorted(unknown))}")
+        configured_locations = tuple(
+            item for item in registry.locations if item.location_id in requested
+        )
+        if not configured_locations:
+            raise ValueError("At least one location ID is required for air-quality ingestion")
+
+    adapter = OpenMeteoAirQualityAdapter()
+    stored = 0
+    errors: list[dict[str, str]] = []
+    run_id = str(uuid4())
+    for configured in configured_locations:
+        location = _location(registry, configured)
+        query = SourceQuery(location, origin_utc, end, AIR_QUALITY_FORECAST_VARIABLES)
+        try:
+            stored += persist_source_values(database_path, adapter.fetch(query))
+        except (SourceFetchError, ValueError) as exc:
+            errors.append({"location_id": location.location_id, "error": str(exc)})
+
+    summary: dict[str, object] = {
+        "run_id": run_id,
+        "source_id": "open_meteo",
+        "source_product": "open_meteo_cams_global_air_quality_forecast",
+        "location_count": len(configured_locations),
+        "stored_record_count": stored,
+        "error_count": len(errors),
+        "errors": errors,
+        "status": "partial" if errors else ("complete" if stored else "empty"),
+        "aqi_semantics": "modeled area-grid U.S. AQI; not a station observation",
+        "attribution": "Air quality data from CAMS Global via Open-Meteo.com",
+    }
+    record_event(
+        database_path,
+        "ingestion_air_quality",
         str(summary["status"]),
         summary,
         run_id=run_id,

@@ -32,7 +32,6 @@ if not area_reports:
 
 event, report, sections = area_reports[0]
 st.markdown(f"## {report.get('headline', 'Weather report')}")
-st.write(report.get("summary", "No summary is available."))
 st.caption(
     f"Generated {karachi_time(report.get('report_time_utc'))} · "
     f"Mode: {report.get('generation_mode', 'unknown')} · "

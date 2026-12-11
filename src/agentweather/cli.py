@@ -519,7 +519,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "models": list_models(settings.database_path),
                 "recent_events": list_events(settings.database_path, limit=30),
                 "aqi_production_status": (
-                    "blocked: no approved pollutant station map and complete labels"
+                    "modeled area forecast via Open-Meteo CAMS Global; "
+                    "station-measured AQI remains unconfigured"
                 ),
                 "durable_hosted_storage_status": "not configured: local SQLite is development-only",
             }

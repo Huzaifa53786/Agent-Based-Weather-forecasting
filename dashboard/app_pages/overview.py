@@ -11,6 +11,7 @@ area = next(item for item in registry.locations if item.location_id == area_id)
 page_header("Karachi Weather", f"24-hour point forecast for {area.name}")
 
 records = forecasts(str(settings.database_path), area_id)
+current_forecast_ids = {row["forecast_id"] for row in records}
 state, freshness_text = freshness(records)
 if state == "stale":
     st.warning(f"Stale forecast data · {freshness_text}")
@@ -45,6 +46,7 @@ with left:
         if item.get("location_id") == area_id
         and item.get("status") == "active"
         and alert_is_current(item)
+        and item.get("payload", {}).get("forecast_id") in current_forecast_ids
     ]
     if alerts:
         for item in alerts:
@@ -56,7 +58,7 @@ with left:
             st.caption(f"Rule {payload.get('rule_id')} · {payload.get('source_reference')}")
     else:
         st.info(
-            "No active alert records. No approved threshold rules are configured, so this is not a safety clearance."
+            "No configured threshold is crossed by the selected forecast. This model output is not an official warning or safety clearance."
         )
 
 with right:
@@ -76,12 +78,19 @@ with right:
     if report_event:
         report = report_event["payload"]
         st.markdown(f"**{report.get('headline', 'Weather report')}**")
-        st.write(report.get("summary", "No report summary is available."))
+        report_section = next(
+            section
+            for section in report.get("sections", [])
+            if section.get("location_id") == area_id
+        )
+        st.write(
+            report_section.get("text", report.get("summary", "No report summary is available."))
+        )
         st.caption(f"Generation mode: {report.get('generation_mode', 'unknown')}")
     else:
         st.info("A report for this area will be saved when you select it in the sidebar.")
 
 st.divider()
 st.caption(
-    "Source resolution follows the returned Open-Meteo grid coordinates. AQI remains unavailable until licensed pollutant histories and station mapping are approved."
+    "Weather data by Open-Meteo. U.S. AQI uses the CAMS global model grid (about 45 km) with returned grid coordinates; it is an area estimate, not a station observation."
 )

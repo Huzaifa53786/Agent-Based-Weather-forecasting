@@ -1,4 +1,25 @@
-# Add deterministic, reviewed rules only after an authoritative source and
-# target-specific threshold are approved. No health-alert threshold is active.
 version = 1
-rules = []
+
+[[rules]]
+id = "us_aqi_sensitive_groups"
+enabled = true
+metric = "aqi"
+operator = ">"
+threshold = 100
+unit = "AQI"
+severity = "Air-quality notice"
+audience = "People sensitive to air pollution"
+source_reference = "https://www.epa.gov/outdoor-air-quality-data/airdata-basic-information"
+explanation = "U.S. EPA AQI above 100 enters an unhealthy category, starting with Unhealthy for Sensitive Groups at 101–150. This notice is based on a modeled CAMS grid estimate, not an official station reading."
+
+[[rules]]
+id = "uv_high"
+enabled = true
+metric = "uv_index"
+operator = ">="
+threshold = 6
+unit = "index"
+severity = "High UV notice"
+audience = "Anyone outdoors"
+source_reference = "https://www.epa.gov/sites/default/files/documents/what_is_uvindex.pdf"
+explanation = "The U.S. EPA UV Index scale classifies 6–7 as High, with higher values in Very High or Extreme categories. This notice reflects provider model data and is not a personalized health assessment."

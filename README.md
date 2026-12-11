@@ -87,7 +87,7 @@ Start the dashboard from the repository root:
 uv run streamlit run dashboard/streamlit_app.py
 ```
 
-It reads SQLite in read-only mode. Before a local ingestion run, it displays explicit empty/unavailable states. It presents one 24-hour forecast point and labels provider forecasts separately from trained AgentWeather models. The requested palette is set in `.streamlit/config.toml`: maroon `#790D16`, tan `#E5D3AF`, cream `#F5EFE1`, and blue `#AEC4D4`.
+It reads SQLite for display. Changing the selected area fetches and saves a new forecast for that area; the refresh button does the same for the current selection. The dashboard presents one 24-hour forecast point and labels provider forecasts separately from trained AgentWeather models. U.S. AQI and UV are fetched from Open-Meteo's CAMS Global air-quality forecast; AQI is a roughly 45 km model-grid estimate, not a station observation. The requested palette is set in `.streamlit/config.toml`: maroon `#790D16`, tan `#E5D3AF`, cream `#F5EFE1`, and blue `#AEC4D4`.
 
 ## Verification
 
@@ -103,7 +103,7 @@ GitHub Actions runs the same checks on pushes and pull requests. There is no liv
 
 ## Production gates
 
-- **AQI:** owner-approved pollutant source/license, station mapping, averaging coverage, and complete historical labels.
+- **Station AQI:** no station-to-area mapping or independent observation history is configured. The dashboard's CAMS Global AQI is explicitly an area-model forecast and cannot be treated as a monitor reading.
 - **Weather terms:** owner verification that the intended public project and any redistribution fit Open-Meteo's current use terms; attribution must remain visible.
 - **Durability:** an approved remote database, feature store, artifact store, and LangGraph checkpointer. Hopsworks credentials in `.env` are configuration only; no Hopsworks connector is enabled.
 - **Deployment and automation:** a durable read-only dashboard data path, provider secrets, workflow persistence/recovery, and verified hosting. No production deployment or schedule is claimed.
@@ -118,4 +118,7 @@ The optional Groq and Hopsworks environment variables are reserved configuration
 - [Project progress and remaining gates](docs/project_management/PROJECT_PROGRESS.md)
 - [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)
 - [Open-Meteo Historical Forecast API](https://open-meteo.com/en/docs/historical-forecast-api)
+- [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api)
+- [U.S. EPA AQI categories and breakpoints](https://www.epa.gov/outdoor-air-quality-data/airdata-basic-information)
+- [U.S. EPA UV Index scale](https://www.epa.gov/sites/default/files/documents/what_is_uvindex.pdf)
 - [Open-Meteo terms](https://open-meteo.com/en/terms)

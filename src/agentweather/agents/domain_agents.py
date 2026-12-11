@@ -7,6 +7,7 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
+from zoneinfo import ZoneInfo
 
 from agentweather.config import LocationRegistry, ProjectSettings
 from agentweather.drift.monitor import check_data_drift, decision_for_database
@@ -68,35 +69,64 @@ def alert_agent_node(state: AgentWeatherState, settings: ProjectSettings) -> Age
         if not isinstance(candidate_rules, list):
             raise ValueError("alert_rules.toml rules must be an array")
         rules = [rule for rule in candidate_rules if isinstance(rule, dict) and rule.get("enabled")]
+        selected_location_ids = set(state.get("location_ids", []))
         forecasts = latest_forecasts(settings.database_path)
+        if selected_location_ids:
+            forecasts = [
+                forecast
+                for forecast in forecasts
+                if forecast["location_id"] in selected_location_ids
+            ]
         alerts = []
+        evaluations = []
         for forecast in forecasts:
             for rule in rules:
-                if forecast["metric"] != rule.get("metric") or forecast["value"] is None:
+                if forecast["metric"] != rule.get("metric"):
                     continue
-                if _matches(float(forecast["value"]), rule):
-                    alerts.append(
-                        {
-                            "rule_id": rule["id"],
-                            "location_id": forecast["location_id"],
-                            "forecast_id": forecast["forecast_id"],
-                            "metric": forecast["metric"],
-                            "value": forecast["value"],
-                            "unit": forecast["unit"],
-                            "threshold": rule["threshold"],
-                            "operator": rule["operator"],
-                            "severity": rule["severity"],
-                            "audience": rule["audience"],
-                            "source_reference": rule["source_reference"],
-                            "target_time_utc": forecast["target_time_utc"],
-                            "explanation": rule["explanation"],
-                        }
-                    )
+                value = forecast["value"]
+                crossed = value is not None and _matches(float(value), rule)
+                evaluation_status = (
+                    "triggered"
+                    if crossed
+                    else ("unavailable" if value is None else "not_triggered")
+                )
+                evaluation = {
+                    "rule_id": rule["id"],
+                    "location_id": forecast["location_id"],
+                    "forecast_id": forecast["forecast_id"],
+                    "metric": forecast["metric"],
+                    "value": value,
+                    "unit": forecast["unit"],
+                    "threshold": rule["threshold"],
+                    "operator": rule["operator"],
+                    "severity": rule["severity"],
+                    "audience": rule["audience"],
+                    "source_reference": rule["source_reference"],
+                    "target_time_utc": forecast["target_time_utc"],
+                    "source_time_utc": forecast.get("provenance", {}).get("source_time_utc"),
+                    "source_offset_minutes": forecast.get("provenance", {}).get(
+                        "target_offset_minutes"
+                    ),
+                    "explanation": rule["explanation"],
+                    "evaluation_status": evaluation_status,
+                    "reason": forecast.get("reason") if value is None else None,
+                }
+                evaluations.append(evaluation)
+                record_event(
+                    settings.database_path,
+                    "alert_evaluation",
+                    evaluation_status,
+                    evaluation,
+                    run_id=state["run_id"],
+                    location_id=forecast["location_id"],
+                )
+                if crossed:
+                    alerts.append(evaluation)
                     record_event(
                         settings.database_path,
                         "alert",
                         "active",
-                        alerts[-1],
+                        evaluation,
                         run_id=state["run_id"],
                         location_id=forecast["location_id"],
                     )
@@ -105,10 +135,15 @@ def alert_agent_node(state: AgentWeatherState, settings: ProjectSettings) -> Age
             "rule_count": len(rules),
             "active_alert_count": len(alerts),
             "alerts": alerts,
+            "evaluated_count": len(evaluations),
+            "evaluations": evaluations,
             "explanation": (
-                "No approved alert rules are configured; this is not a safety clearance."
+                "No enabled alert thresholds are configured."
                 if not rules
-                else "Only configured, source-cited deterministic rules were evaluated."
+                else (
+                    "Source-cited AQI and UV thresholds were evaluated against the latest "
+                    "forecast ledger; notices are model-based, not official warnings."
+                )
             ),
         }
         status = "complete"
@@ -157,35 +192,43 @@ def report_agent_node(state: AgentWeatherState, settings: ProjectSettings) -> Ag
         forecasts = latest_forecasts(settings.database_path)
         alert_events = list_events(settings.database_path, event_type="alert", limit=500)
         now = datetime.now(UTC)
+        selected = [row for row in forecasts if row["location_id"] in state.get("location_ids", [])]
+        selected_forecast_ids = {row["forecast_id"] for row in selected}
         active_alert_events = [
             event
             for event in alert_events
             if event["status"] == "active"
+            and event["payload"].get("forecast_id") in selected_forecast_ids
             and datetime.fromisoformat(
                 event["payload"]["target_time_utc"].replace("Z", "+00:00")
             ).astimezone(UTC)
             > now
         ]
         alerts = [event["payload"] for event in active_alert_events]
-        selected = [row for row in forecasts if row["location_id"] in state.get("location_ids", [])]
-        available = [row for row in selected if row["value"] is not None]
-        locations = {
-            location.location_id: location.name for location in _registry(settings).locations
+        registry = _registry(settings)
+        locations = {location.location_id: location.name for location in registry.locations}
+        forecasts_by_location = {
+            location_id: [row for row in selected if row["location_id"] == location_id]
+            for location_id in state.get("location_ids", [])
         }
+        available = [row for row in selected if row["value"] is not None]
         sections = []
         for location_id in state.get("location_ids", []):
-            facts = [row for row in available if row["location_id"] == location_id]
-            names = [
-                f"{row['metric']}: {row['value']} {row['unit']} ({row['status']})" for row in facts
-            ]
+            area_rows = forecasts_by_location.get(location_id, [])
+            area_alerts = [alert for alert in alerts if alert.get("location_id") == location_id]
+            paragraph = _weather_summary_paragraph(
+                locations.get(location_id, location_id),
+                area_rows,
+                target_time_utc=state.get("target_time_utc"),
+                timezone_name=registry.city.timezone,
+                active_alerts=area_alerts,
+            )
             sections.append(
                 {
                     "location_id": location_id,
                     "location_name": locations.get(location_id, location_id),
-                    "text": "; ".join(names)
-                    if names
-                    else "No validated forecast values are available.",
-                    "forecast_ids": [row["forecast_id"] for row in facts],
+                    "text": paragraph,
+                    "forecast_ids": [row["forecast_id"] for row in area_rows],
                 }
             )
         report = {
@@ -197,14 +240,12 @@ def report_agent_node(state: AgentWeatherState, settings: ProjectSettings) -> Ag
                 if len(sections) == 1
                 else "Karachi forecast summary"
             ),
-            "summary": (
-                f"{len(available)} of {len(selected)} recorded metric points are available. "
-                f"{len(alerts)} stored alert records are referenced."
-            ),
+            "summary": "\n\n".join(str(section["text"]) for section in sections),
             "sections": sections,
             "alert_refs": [event["event_id"] for event in active_alert_events[:50]],
             "aqi_note": (
-                "AQI is unavailable until the pollutant source and station mapping are approved."
+                "The U.S. AQI is an Open-Meteo/CAMS Global model-grid estimate (about 45 km), "
+                "not a station measurement."
             ),
             "recommendations": [],
             "raw_measurements_in_report": False,
@@ -221,6 +262,132 @@ def report_agent_node(state: AgentWeatherState, settings: ProjectSettings) -> Ag
         report = {"status": "failed", "reason": f"{type(exc).__name__}: {exc}"}
         status = "failed"
     return _agent_update(state, "report", status, "report", report, settings.database_path)
+
+
+def _weather_summary_paragraph(
+    location_name: str,
+    rows: list[dict[str, Any]],
+    *,
+    target_time_utc: str | None,
+    timezone_name: str,
+    active_alerts: list[dict[str, Any]],
+) -> str:
+    by_metric = {row["metric"]: row for row in rows}
+    available = {key: row for key, row in by_metric.items() if row.get("value") is not None}
+    if target_time_utc:
+        target = datetime.fromisoformat(target_time_utc.replace("Z", "+00:00"))
+        local_target = target.astimezone(ZoneInfo(timezone_name))
+        target_text = local_target.strftime("%A, %d %b %Y at %I:%M %p").replace(" at 0", " at ")
+        lead = f"For {location_name} at {target_text} PKT, "
+    else:
+        lead = f"For {location_name}, "
+    if not available:
+        return lead + "no validated forecast values were available in this run."
+
+    conditions: list[str] = []
+    temperature = available.get("temperature_c")
+    if temperature:
+        conditions.append(f"air temperature is forecast near {float(temperature['value']):.1f} °C")
+    humidity = available.get("relative_humidity_pct")
+    if humidity:
+        conditions.append(f"relative humidity near {float(humidity['value']):.0f}%")
+    wind_speed = available.get("wind_speed_m_s")
+    if wind_speed:
+        wind_text = f"winds near {float(wind_speed['value']):.1f} m/s"
+        direction = available.get("wind_direction_deg")
+        if direction:
+            wind_text += f" from {_compass_direction(float(direction['value']))}"
+        conditions.append(wind_text)
+
+    precipitation = available.get("precipitation_mm")
+    rain_chance = available.get("precipitation_probability_pct")
+    if precipitation and rain_chance:
+        conditions.append(
+            f"rain chance is {float(rain_chance['value']):.0f}% with "
+            f"{float(precipitation['value']):.1f} mm forecast"
+        )
+    elif precipitation:
+        conditions.append(f"precipitation is forecast at {float(precipitation['value']):.1f} mm")
+    elif rain_chance:
+        conditions.append(f"rain chance is {float(rain_chance['value']):.0f}%")
+
+    sentence = (
+        lead + ", ".join(conditions) + "."
+        if conditions
+        else lead + "weather details are unavailable."
+    )
+    aqi = available.get("aqi")
+    if aqi:
+        index = round(float(aqi["value"]))
+        provenance = aqi.get("provenance", {})
+        metadata = provenance.get("source_metadata", {})
+        drivers = metadata.get("aqi_driver_pollutants", "")
+        pollutant_names = {
+            "pm2_5": "PM2.5",
+            "pm10": "PM10",
+            "no2": "NO₂",
+            "ozone": "ozone",
+            "so2": "SO₂",
+            "co": "CO",
+        }
+        driver_labels = [
+            pollutant_names.get(driver, driver) for driver in drivers.split(",") if driver
+        ]
+        driver_text = f", led by {', '.join(driver_labels)}" if driver_labels else ""
+        source_offset = provenance.get("target_offset_minutes", 0)
+        step_text = "nearest CAMS step " if source_offset else ""
+        sentence += (
+            f" The {step_text}modeled U.S. AQI is {index} "
+            f"({_aqi_category(index)}{driver_text})."
+        )
+    else:
+        sentence += " A U.S. AQI estimate was unavailable for this target."
+    uv = available.get("uv_index")
+    if uv:
+        uv_index = float(uv["value"])
+        sentence += f" The UV Index is {uv_index:.1f} ({_uv_category(uv_index)})."
+    if active_alerts:
+        labels = ", ".join(
+            f"{alert.get('severity', 'forecast notice')} for {alert.get('metric')}"
+            for alert in active_alerts
+        )
+        sentence += f" Configured notices are active: {labels}."
+    sentence += (
+        " Weather values are provider forecasts; AQI is a gridded model estimate, "
+        "not a station reading."
+    )
+    return sentence
+
+
+def _aqi_category(index: int) -> str:
+    if index <= 50:
+        return "Good"
+    if index <= 100:
+        return "Moderate"
+    if index <= 150:
+        return "Unhealthy for Sensitive Groups"
+    if index <= 200:
+        return "Unhealthy"
+    if index <= 300:
+        return "Very Unhealthy"
+    return "Hazardous"
+
+
+def _uv_category(index: float) -> str:
+    if index < 3:
+        return "Low"
+    if index < 6:
+        return "Moderate"
+    if index < 8:
+        return "High"
+    if index < 11:
+        return "Very High"
+    return "Extreme"
+
+
+def _compass_direction(degrees: float) -> str:
+    directions = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    return directions[round(degrees / 45) % len(directions)]
 
 
 def training_agent_node(

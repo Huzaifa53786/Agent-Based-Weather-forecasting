@@ -33,6 +33,7 @@ from agentweather.pipeline.features import (
 )
 from agentweather.sources.open_meteo import OpenMeteoWeatherAdapter
 from agentweather.storage.sqlite import (
+    connect_readonly,
     database_summary,
     list_events,
     persist_source_values,
@@ -101,6 +102,41 @@ class ImplementationTests(unittest.TestCase):
         self.assertEqual(len(stored), 1)
         self.assertEqual(stored[0]["grid_latitude"], 24.875)
         self.assertEqual(database_summary(self.database_path)["weather_rows"], 1)
+
+    def test_wal_dashboard_reader_does_not_block_backfill_writes(self) -> None:
+        start = datetime(2026, 12, 10, tzinfo=UTC)
+        initial = SourceValue(
+            location_id="saddar",
+            source_id="open_meteo",
+            source_product="era5",
+            event_time_utc=start,
+            fetched_at_utc=start,
+            variable="temperature_c",
+            value=Decimal("27.0"),
+            unit="°C",
+            semantics="reanalysis",
+        )
+        persist_source_values(self.database_path, [initial])
+        reader = connect_readonly(self.database_path)
+        self.addCleanup(reader.close)
+        reader.execute("BEGIN")
+        self.assertEqual(reader.execute("SELECT COUNT(*) FROM weather_values").fetchone()[0], 1)
+
+        next_hour = SourceValue(
+            location_id="saddar",
+            source_id="open_meteo",
+            source_product="era5",
+            event_time_utc=start + timedelta(hours=1),
+            fetched_at_utc=start + timedelta(hours=1),
+            variable="temperature_c",
+            value=Decimal("27.2"),
+            unit="°C",
+            semantics="reanalysis",
+        )
+        persist_source_values(self.database_path, [next_hour])
+        self.assertEqual(reader.execute("SELECT COUNT(*) FROM weather_values").fetchone()[0], 1)
+        reader.commit()
+        self.assertEqual(len(read_weather_rows(self.database_path)), 2)
 
     def test_supervised_dataset_never_bridges_missing_hours(self) -> None:
         start = pd.Timestamp("2026-01-01T00:00:00Z")

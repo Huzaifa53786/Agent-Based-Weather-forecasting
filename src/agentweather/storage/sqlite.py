@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from uuid import uuid4
 
@@ -83,13 +84,21 @@ CREATE TABLE IF NOT EXISTS model_registry (
 CREATE INDEX IF NOT EXISTS ix_models_target ON model_registry(target, created_at_utc);
 """
 
+_SCHEMA_INIT_LOCK = Lock()
+_INITIALIZED_DATABASES: set[Path] = set()
+
 
 def connect(path: Path) -> sqlite3.Connection:
     """Create an initialized local connection with safe row access."""
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=30)
     connection.row_factory = sqlite3.Row
-    connection.executescript(_SCHEMA)
+    resolved_path = path.resolve()
+    if resolved_path not in _INITIALIZED_DATABASES:
+        with _SCHEMA_INIT_LOCK:
+            if resolved_path not in _INITIALIZED_DATABASES:
+                connection.executescript(_SCHEMA)
+                _INITIALIZED_DATABASES.add(resolved_path)
     return connection
 
 
@@ -97,7 +106,7 @@ def connect_readonly(path: Path) -> sqlite3.Connection:
     """Open an existing database without allowing dashboard-side writes."""
     if not path.is_file():
         raise FileNotFoundError(path)
-    connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=10)
+    connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=30)
     connection.row_factory = sqlite3.Row
     return connection
 

@@ -22,6 +22,7 @@ htmlcov/
 data/
 artifacts/
 model-artifacts/
+aqi-source-probe.json
 *.sqlite
 *.sqlite3
 *.db

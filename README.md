@@ -113,6 +113,8 @@ The optional Groq and Hopsworks environment variables are reserved configuration
 
 ## References
 
+- [Presentation guide: HLD, agents, models, and user journey](docs/presentation/AGENTWEATHER_PRESENTATION_GUIDE.md)
+
 - [Approved requirements and technical design](docs/requirements/PRD.md)
 - [Approved Low-Level Design](docs/design/LLD.md)
 - [Project progress and remaining gates](docs/project_management/PROJECT_PROGRESS.md)

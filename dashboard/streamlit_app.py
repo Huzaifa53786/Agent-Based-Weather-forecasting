@@ -95,6 +95,8 @@ st.sidebar.selectbox(
 )
 st.sidebar.caption("Weather source: Open-Meteo · attribution required")
 st.sidebar.caption("Selecting an area fetches and saves a fresh forecast for that area.")
+if st.sidebar.button("Refresh selected area now", use_container_width=True):
+    _refresh_selected_area_forecast()
 st.sidebar.caption("AQI is unavailable until its station source and mapping are approved.")
 refresh = st.session_state.get("area_forecast_refresh")
 if refresh and refresh.get("location_id") == st.session_state["area_id"]:

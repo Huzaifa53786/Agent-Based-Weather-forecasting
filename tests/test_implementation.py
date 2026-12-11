@@ -35,6 +35,7 @@ from agentweather.sources.open_meteo import OpenMeteoWeatherAdapter
 from agentweather.storage.sqlite import (
     connect_readonly,
     database_summary,
+    latest_forecasts,
     list_events,
     persist_source_values,
     read_weather_rows,
@@ -432,6 +433,9 @@ class ImplementationTests(unittest.TestCase):
         self.assertEqual(result["forecast_count"], 40)
         self.assertEqual(result["available_count"], 35)
         self.assertEqual(result["target_time_utc"], target.isoformat())
+        clifton_records = latest_forecasts(self.database_path, location_id="clifton_beach")
+        self.assertEqual(len(clifton_records), len(OUTPUTS))
+        self.assertTrue(all(row["location_id"] == "clifton_beach" for row in clifton_records))
         forecasts = list_events(self.database_path, event_type="forecast")
         self.assertEqual(forecasts[0]["status"], "partial")
 

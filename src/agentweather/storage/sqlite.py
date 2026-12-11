@@ -253,7 +253,7 @@ def latest_forecasts(path: Path, *, location_id: str | None = None) -> list[dict
     """Return the latest forecast run per location, target time, and metric."""
     if not path.exists():
         return []
-    clause = "AND location_id=?" if location_id else ""
+    clause = "AND f.location_id=?" if location_id else ""
     params: tuple[Any, ...] = (location_id,) if location_id else ()
     with session(path, readonly=True) as connection:
         rows = connection.execute(

@@ -7,17 +7,24 @@ import json
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from agentweather import __version__
+from agentweather.agents.workflow import run_workflow
 from agentweather.config import ProjectSettings, load_location_registry
 from agentweather.domain import Location, SourceQuery
+from agentweather.drift.monitor import check_data_drift
 from agentweather.errors import SourceFetchError
+from agentweather.models.training import train_target
+from agentweather.pipeline.forecasting import run_forecast_agent
+from agentweather.pipeline.ingestion import backfill_weather
 from agentweather.sources.open_meteo import OpenMeteoWeatherAdapter
 from agentweather.sources.openaq import (
     OpenAQCatalogAdapter,
     OpenAQHTTPError,
     OpenAQSensorHistoryProbe,
 )
+from agentweather.storage.sqlite import database_summary, latest_forecasts, list_events, list_models
 
 _FORECAST_VARIABLES = (
     "temperature_c",
@@ -100,6 +107,51 @@ def build_parser() -> argparse.ArgumentParser:
     )
     history_parser.add_argument("--start", type=_parse_utc_datetime, required=True)
     history_parser.add_argument("--end", type=_parse_utc_datetime, required=True)
+    backfill_parser = subparsers.add_parser(
+        "weather-backfill", help="backfill hourly weather with source and quality provenance"
+    )
+    backfill_parser.add_argument("--years", type=int, choices=range(1, 6))
+    backfill_parser.add_argument("--start", type=_parse_utc_datetime)
+    backfill_parser.add_argument("--end", type=_parse_utc_datetime)
+    backfill_parser.add_argument(
+        "--confirm-open-meteo-noncommercial-use",
+        action="store_true",
+        help="confirm this run complies with Open-Meteo's current non-commercial API terms",
+    )
+    forecast_parser = subparsers.add_parser(
+        "forecast-run", help="fetch current weather forecasts and write the exact +24h point"
+    )
+    forecast_parser.add_argument("--confirm-open-meteo-noncommercial-use", action="store_true")
+    workflow_parser = subparsers.add_parser(
+        "workflow", help="run the local checkpointed hourly, daily, or recovery graph"
+    )
+    workflow_parser.add_argument(
+        "--run-type",
+        choices=("hourly", "daily", "drift_training", "manual_recovery"),
+        required=True,
+    )
+    workflow_parser.add_argument("--at", type=_parse_utc_datetime)
+    workflow_parser.add_argument("--confirm-open-meteo-noncommercial-use", action="store_true")
+    train_parser = subparsers.add_parser(
+        "train", help="compare candidate models with the naive baseline using chronological splits"
+    )
+    train_parser.add_argument(
+        "--target",
+        action="append",
+        choices=(
+            "temperature_c",
+            "precipitation_mm",
+            "precipitation_probability_pct",
+            "relative_humidity_pct",
+            "uv_index",
+            "wind_speed_m_s",
+            "wind_direction_deg",
+            "aqi",
+        ),
+        help="target to train; repeat to select more than one; defaults to all outputs",
+    )
+    subparsers.add_parser("drift-check", help="evaluate configured feature-drift safeguards")
+    subparsers.add_parser("status", help="summarize local data, model, and workflow state")
     return parser
 
 
@@ -172,9 +224,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             for variable in variables
         }
-        product = (
-            "open_meteo_forecast_best_match" if args.kind == "forecast" else "open_meteo_era5_land"
-        )
+        product = "open_meteo_forecast_best_match" if args.kind == "forecast" else "open_meteo_era5"
         grid_latitude = next(
             (record.grid_latitude for record in records if record.grid_latitude is not None), None
         )
@@ -213,19 +263,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
 
         adapter = OpenAQCatalogAdapter(settings.openaq_api_key)
-        results = []
+        catalog_results: list[dict[str, Any]] = []
         try:
-            for location in registry.locations:
+            for catalog_area in registry.locations:
                 candidates = adapter.find_nearby_locations(
-                    location,
+                    catalog_area,
                     radius_m=args.radius_m,
                     country_code=registry.city.country_code,
                 )
-                results.append(
+                catalog_results.append(
                     {
-                        "target_location_id": location.location_id,
-                        "target_location_name": location.name,
-                        "requested_coordinates": [location.latitude, location.longitude],
+                        "target_location_id": catalog_area.location_id,
+                        "target_location_name": catalog_area.name,
+                        "requested_coordinates": [catalog_area.latitude, catalog_area.longitude],
                         "candidate_locations": [asdict(candidate) for candidate in candidates],
                     }
                 )
@@ -240,7 +290,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "search_radius_m": args.radius_m,
                     "station_approval_threshold_m": None,
                     "result_type": "catalog_candidates_only",
-                    "results": results,
+                    "results": catalog_results,
                 },
                 indent=2,
                 sort_keys=True,
@@ -274,15 +324,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Configuration error: {exc}")
             return 2
 
-        adapter = OpenAQSensorHistoryProbe(settings.openaq_api_key)
-        results = []
-        errors = []
+        history_adapter = OpenAQSensorHistoryProbe(settings.openaq_api_key)
+        history_results: list[dict[str, Any]] = []
+        errors: list[dict[str, Any]] = []
         authorization_failed = False
         for area_id, location_id in args.candidate:
             candidate_error_start = len(errors)
             sensor_discovery_failed = False
             try:
-                sensors = adapter.list_pm25_sensors(location_id)
+                sensors = history_adapter.list_pm25_sensors(location_id)
             except SourceFetchError as exc:
                 sensors = []
                 sensor_discovery_failed = True
@@ -296,11 +346,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if isinstance(exc, OpenAQHTTPError) and exc.status_code in (401, 403):
                     authorization_failed = True
 
-            sensor_results = []
+            sensor_results: list[dict[str, Any]] = []
             if not authorization_failed and not sensor_discovery_failed:
                 for sensor in sensors:
                     try:
-                        coverage = adapter.probe_hourly_coverage(
+                        coverage = history_adapter.probe_hourly_coverage(
                             sensor,
                             start_utc=args.start,
                             end_utc=args.end,
@@ -325,7 +375,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                             }
                         )
 
-            results.append(
+            history_results.append(
                 {
                     "target_area_id": area_id,
                     "location_id": location_id,
@@ -347,7 +397,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "requested_start_utc": args.start.isoformat(),
                     "requested_end_utc_exclusive": args.end.isoformat(),
                     "raw_measurement_values_printed": False,
-                    "results": results,
+                    "results": history_results,
                     "errors": errors,
                 },
                 indent=2,
@@ -355,7 +405,124 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
         successful_discoveries = sum(
-            result["sensor_discovery_status"] == "complete" for result in results
+            result["sensor_discovery_status"] == "complete" for result in history_results
         )
         return 1 if authorization_failed or not successful_discoveries else 0
+    if args.command in {
+        "weather-backfill",
+        "forecast-run",
+        "workflow",
+        "train",
+        "drift-check",
+        "status",
+    }:
+        try:
+            settings = ProjectSettings.from_environment()
+            registry = load_location_registry(settings.config_dir / "locations.toml")
+        except ValueError as exc:
+            print(f"Configuration error: {exc}")
+            return 2
+
+        if args.command == "weather-backfill":
+            if not args.confirm_open_meteo_noncommercial_use:
+                print(
+                    "Source gate: pass --confirm-open-meteo-noncommercial-use only after "
+                    "confirming this use meets the provider's current terms."
+                )
+                return 2
+            now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+            years = args.years or settings.weather_backfill_years
+            start = args.start or now - timedelta(days=365 * years)
+            end = args.end or now - timedelta(days=5)
+            if args.end is not None and args.start is None:
+                print("Query error: --start is required when --end is supplied")
+                return 2
+            if args.end is not None:
+                end = args.end
+            if end <= start:
+                print("Query error: --end must be later than --start")
+                return 2
+            try:
+                summary = backfill_weather(registry, settings.database_path, start, end)
+            except ValueError as exc:
+                print(f"Query error: {exc}")
+                return 2
+            print(json.dumps(summary, indent=2, sort_keys=True))
+            return 1 if summary["data_status"] == "partial" else 0
+
+        if args.command == "forecast-run":
+            if not args.confirm_open_meteo_noncommercial_use:
+                print(
+                    "Source gate: pass --confirm-open-meteo-noncommercial-use only after "
+                    "confirming this use meets the provider's current terms."
+                )
+                return 2
+            try:
+                result = run_forecast_agent(registry, settings.database_path)
+            except (SourceFetchError, ValueError) as exc:
+                print(f"Forecast source error: {exc}")
+                return 1
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 0 if result["available_count"] else 1
+
+        if args.command == "workflow":
+            if (
+                args.run_type in {"hourly", "manual_recovery"}
+                and not args.confirm_open_meteo_noncommercial_use
+            ):
+                print(
+                    "Source gate: pass --confirm-open-meteo-noncommercial-use only after "
+                    "confirming this use meets the provider's current terms."
+                )
+                return 2
+            try:
+                state = run_workflow(
+                    registry,
+                    settings,
+                    run_type=args.run_type,
+                    origin_utc=args.at,
+                )
+            except Exception as exc:
+                print(f"Workflow error: {type(exc).__name__}: {exc}")
+                return 1
+            print(json.dumps(state, indent=2, sort_keys=True, default=str))
+            return (
+                1
+                if any(value == "failed" for value in state.get("agent_status", {}).values())
+                else 0
+            )
+
+        if args.command == "train":
+            targets = args.target or [
+                "temperature_c",
+                "precipitation_mm",
+                "precipitation_probability_pct",
+                "relative_humidity_pct",
+                "uv_index",
+                "wind_speed_m_s",
+                "wind_direction_deg",
+                "aqi",
+            ]
+            results = [train_target(registry, settings.database_path, target) for target in targets]
+            print(json.dumps({"results": results}, indent=2, sort_keys=True, default=str))
+            return 1 if any(item["status"] == "failed" for item in results) else 0
+
+        if args.command == "drift-check":
+            print(json.dumps(check_data_drift(settings.database_path), indent=2, sort_keys=True))
+            return 0
+
+        if args.command == "status":
+            result = {
+                "database_path": str(settings.database_path),
+                "database": database_summary(settings.database_path),
+                "latest_forecasts": latest_forecasts(settings.database_path),
+                "models": list_models(settings.database_path),
+                "recent_events": list_events(settings.database_path, limit=30),
+                "aqi_production_status": (
+                    "blocked: no approved pollutant station map and complete labels"
+                ),
+                "durable_hosted_storage_status": "not configured: local SQLite is development-only",
+            }
+            print(json.dumps(result, indent=2, sort_keys=True, default=str))
+            return 0
     return 2

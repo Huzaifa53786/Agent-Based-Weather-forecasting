@@ -1,0 +1,11 @@
+[theme]
+base = "light"
+primaryColor = "#790D16"
+backgroundColor = "#F5EFE1"
+secondaryBackgroundColor = "#E5D3AF"
+textColor = "#790D16"
+font = "sans serif"
+chartCategoricalColors = ["#790D16", "#AEC4D4", "#E5D3AF"]
+
+[client]
+showErrorDetails = false

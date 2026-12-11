@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Document ID | LLD-001 |
-| Version | 2.2 |
-| Status | Approved |
+| Version | 2.3 |
+| Status | Approved design; implementation realization recorded |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
@@ -40,7 +40,7 @@
 
 This Low-Level Design translates approved PRD-001, TRD-001, HLD-001, BSC-001, and UXB-001 into module responsibilities, types, function contracts, algorithms, graph transitions, failure behavior, and validation procedures.
 
-Implementation scope is one city and five Karachi locations, one model set per output across locations, five-year weather backfill, maximum verified AQI/UV history, an exact 24-hour point horizon, four domain agents, deterministic supervisor, GitHub Actions, and a read-only Streamlit dashboard.
+Approved scope is one city and five Karachi locations, one model set per eligible output across locations, five-year weather backfill, an exact 24-hour point horizon, four domain agents, deterministic supervisor, GitHub Actions, and a read-only Streamlit dashboard. AQI, UV training, remote storage, and deployment remain gated by source evidence and external approvals; implementation does not imply these gates have passed.
 
 Hopsworks, the AQI observation source, UV history source, dashboard read path, and durable LangGraph checkpointer remain subject to the probes and approvals listed in the HLD. This design does not treat unresolved capabilities as implemented.
 
@@ -49,76 +49,30 @@ Hopsworks, the AQI observation source, UV history source, dashboard read path, a
 ~~~text
 AgentWeather/
 ├── .env.example
-├── .gitignore
-├── .python-version
-├── pyproject.toml
-├── uv.lock
-├── README.md
+├── .streamlit/config.toml
 ├── config/
+│   ├── alert_rules.toml
 │   └── locations.toml
-├── docs/
-│   ├── requirements/
-│   ├── design/
-│   ├── diagrams/
-│   └── project_management/
-├── src/agentweather/
-│   ├── aqi.py
-│   ├── config.py
-│   ├── domain.py
-│   ├── errors.py
-│   ├── sources/
-│   │   ├── protocol.py
-│   │   ├── open_meteo.py
-│   │   ├── waqi.py
-│   │   └── pak_epa_reports.py
-│   ├── pipeline/
-│   │   ├── ingest.py
-│   │   ├── validate.py
-│   │   ├── normalize.py
-│   │   ├── impute.py
-│   │   ├── features.py
-│   │   ├── targets.py
-│   │   └── backfill.py
-│   ├── storage/
-│   │   ├── protocol.py
-│   │   ├── hopsworks_store.py
-│   │   ├── ledger.py
-│   │   └── checkpoint.py
-│   ├── models/
-│   │   ├── baseline.py
-│   │   ├── statistical.py
-│   │   ├── classical.py
-│   │   ├── sequence.py
-│   │   ├── evaluate.py
-│   │   ├── promote.py
-│   │   ├── registry.py
-│   │   └── inference.py
-│   ├── agents/
-│   │   ├── state.py
-│   │   ├── graph.py
-│   │   ├── supervisor.py
-│   │   ├── forecast.py
-│   │   ├── alert.py
-│   │   ├── report.py
-│   │   ├── drift.py
-│   │   ├── llm.py
-│   │   └── prompts/
-│   ├── drift/
-│   │   ├── metrics.py
-│   │   └── policy.py
-│   ├── api/
-│   │   ├── contracts.py
-│   │   └── read_service.py
-│   └── cli.py
 ├── dashboard/
-│   ├── app.py
-│   ├── pages/
-│   └── components/
-├── tests/
-└── .github/workflows/ci.yml
+│   ├── app_pages/                 # eight read-only pages
+│   ├── components.py
+│   ├── data.py                    # cached SQLite read-only queries
+│   └── streamlit_app.py
+├── src/agentweather/
+│   ├── aqi.py                     # EPA calculation; source approval is separate
+│   ├── agents/                    # deterministic LangGraph agents and workflow
+│   ├── cli.py
+│   ├── config.py
+│   ├── drift/monitor.py
+│   ├── models/                    # training and trusted local inference
+│   ├── pipeline/                  # ingestion, exact-horizon features, ledger
+│   ├── sources/                   # Open-Meteo weather and OpenAQ probes
+│   └── storage/sqlite.py          # local database, registry, and checkpoint store
+├── tests/test_implementation.py   # synthetic/local regression coverage
+└── .github/workflows/ci.yml       # checks only; no scheduled ingestion
 ~~~
 
-Keep production code separate from notebooks. The foundation establishes CPython 3.11 as the development/CI interpreter, uv as the package and lockfile manager, and NumPy/pandas as initial data dependencies. This does not lock in model families or service integrations. The directory tree is the repository baseline; source, persistence, modeling, graph, and dashboard modules are added incrementally.
+CPython 3.11 and uv define the development environment. SQLite and model artifacts are local-development persistence; no Hopsworks connector, remote database, deployment API, or scheduled data job is present. The implementation uses the current feature schema `weather-lags-v2-circular-wind`. The approved design remains the target architecture; this tree records only the modules implemented in this local build.
 
 ## 3. Domain Types and Interfaces
 
@@ -235,7 +189,7 @@ def ingest_window(
 
 Each adapter owns URL construction, authentication, response parsing, source-specific units, error translation, and rate-limit handling. The orchestration layer does not build provider-specific payloads.
 
-The initial Open-Meteo implementation is a weather-source candidate: forecast requests use the forecast API, while archive requests pin ERA5-Land for a consistent reanalysis product. The free API is restricted to non-commercial use and requires attribution; verify the project's use and current provider terms before enabling public ingestion. The adapter does not treat CAMS air-quality model estimates as station observations or as a long historical AQI archive.
+The local Open-Meteo implementation uses the forecast API for live forecast inputs, ERA5 for reanalysis weather history, and the historical forecast API for archived UV and rain-probability forecast products. Reanalysis and historical forecast products retain distinct semantics. The free API is restricted to non-commercial use and requires attribution; verify the project's intended use and current provider terms before enabling public ingestion. The adapter does not treat CAMS air-quality model estimates as station observations or as a long historical AQI archive.
 
 OpenAQ is the first candidate for pollutant observations because its API requires a key and its catalog exposes source-level license information. The API does not itself provide the selected U.S. EPA-method AQI. Before any station data enter training or a public dashboard, verify source license/redistribution permission, attribution, station-to-area mapping, pollutant coverage, units, averaging periods, and history. The WAQI adapter is not part of the implementation path because its current API terms prohibit redistribution of cached or archived data, which conflicts with the approved history/public-dashboard scope.
 
@@ -457,6 +411,8 @@ def decide_promotion(
 
 The 70/15/15 split and metric thresholds are proposed defaults. Confirm sample counts and criteria before first training. Compute final test metrics only after model and policy freeze.
 
+The local implementation freezes available columns from training rows, compares Ridge, HistGradientBoosting, and MLP candidates with a persistence baseline, and reports the protected test only after validation selection. It permits local candidate promotion only when validation MAE beats the baseline and readable incumbent. Eligible labels currently come from Open-Meteo ERA5 reanalysis; therefore an internally active artifact is still an experimental local forecast, not an independently validated neighborhood forecast. AQI, UV, and rain-probability target training is blocked. The latter two are available from archived forecast products, which cannot serve as independent observed labels.
+
 ## 10. Inference and Forecast Ledger
 
 ~~~python
@@ -541,7 +497,7 @@ def supervisor_route(state: AgentWeatherState) -> str: ...
 def build_graph(checkpointer: "Checkpointer") -> "CompiledGraph": ...
 ~~~
 
-Hourly route: Forecast -> Alert -> Drift -> Report only if a new alert exists. Daily route: training result and current forecast status -> Report. Drift route: safeguards -> candidate training -> evaluation/promotion gate -> log result. Critical failure routes to a final status node; successful unrelated writes remain immutable.
+Hourly route: Forecast -> Alert -> Drift -> Report only if a new alert exists. Daily route: training result and current forecast status -> Report. Drift route: safeguards -> record a retraining request or suppression decision -> log result. The current graph does not launch training from that request; automatic drift retraining remains disabled until independently matured labels and policy thresholds are approved. Critical failure routes to a final status node; successful unrelated writes remain immutable.
 
 Use a durable LangGraph checkpointer with a stable thread ID per run family/location batch. Persist checkpoint after each completed node. The concrete backend must be selected and verified before implementation; SQLite is local-only.
 
@@ -559,7 +515,7 @@ If a fact is missing, preserve its unavailable status.
 Return only the requested JSON object.
 ~~~
 
-The input payload contains verified forecasts, alerts, target times, location names, AQI method/period, source references, and audience. Do not send tokens or full raw provider payloads.
+The design defines an optional LLM contract, but the local implementation does not call an LLM provider. Reports use validated deterministic templates. Do not send tokens or full raw provider payloads if an approved LLM integration is added later.
 
 Expected JSON fields: headline, summary, sections [{title, body, source_refs}], included_forecast_ids, and included_alert_ids. Validate structure, text length, source IDs, and exact numeric consistency against input. Unknown IDs, changed values, unsupported advice, malformed output, timeout, or provider failure invokes fallback.
 
@@ -588,7 +544,7 @@ Initial proposal: flag when rolling error exceeds 1.25 times validation error in
 
 ### 15.3 Retraining safeguards
 
-Retrain only if a configured signal is confirmed, minimum samples are met, 24-hour cooldown has elapsed, daily cap of one is available, no run is active, and active model plus validation reference are readable. Log every safeguard outcome, including suppressed requests.
+Request candidate training only if a configured signal is confirmed, minimum samples are met, 24-hour cooldown has elapsed, daily cap of one is available, no run is active, and active model plus validation reference are readable. Log every safeguard outcome, including suppressed requests.
 
 ~~~python
 def should_retrain(
@@ -601,7 +557,7 @@ def should_retrain(
 ) -> "RetrainDecision": ...
 ~~~
 
-Drift starts candidate training automatically after safeguards. Promotion remains a separate decision under the same daily baseline/champion gate.
+In the local implementation the drift agent evaluates these safeguards and records the decision; it does not start candidate training. Automatic drift retraining remains off by default. Independent matured labels and calibrated thresholds are required before adding an automated training action.
 
 ## 16. Dashboard Read API
 
@@ -632,18 +588,17 @@ Use deterministic idempotency keys for source rows, features, targets, forecasts
 
 ## 18. Testing Procedure
 
-This section specifies future validation; no tests are claimed as run.
+The current local suite uses synthetic records and local temporary SQLite databases. It covers EPA 2026 breakpoint truncation, ozone policy, the SO2 rule, complete hourly windows and provenance, adapter parsing, replay-safe writes, exact timestamp joins, circular wind features, drift safeguards, model training, forecast-ledger writes, and a no-network daily graph run. Ruff, formatting, mypy, Python compilation, configuration validation, and the regression suite form local CI. These checks do not establish live provider availability, independent forecast skill, or hosted behavior.
 
-| Test level | Coverage |
+| Test level | Current evidence | Remaining validation |
 |---|---|
-| Unit | Units, timestamps, validation, imputation, lag/rolling windows, target shifts, circular direction, AQI calculation, metrics, alert rules, PSI, cooldown |
-| Contract | Mock each adapter for valid, malformed, timeout, 429, 5xx, missing-field, and schema-change responses |
-| Storage integration | Idempotent writes, schema rejection, failed write, restart/readback, artifact checksum, checkpoint resume |
-| Model validation | Chronological split, protected test, naive baseline, eligibility, failure non-promotion, rollback |
-| Graph integration | Hourly/daily paths, report-on-alert, drift suppression, retries, partial failure, checkpoint restore |
-| LLM | Valid output, invalid JSON, changed number, invented source ID, timeout, rate limit, template fallback |
-| Dashboard | Fresh, stale, partial, empty, unavailable, failed states; accessibility and mobile review |
-| End-to-end | Mocked-provider hourly run, daily training/report, drift-triggered training, persistence and ledger audit |
+| Unit | EPA breakpoints/truncation, ozone policy, SO2 rule, complete windows/provenance, adapter parsing, replay-safe persistence, exact +24h joins, circular wind, drift safeguards, blocked-target gates, and model provenance | Broader EPA boundary-table coverage, source-specific missingness, malformed and retry responses |
+| Storage integration | Forecast ledger, model registry/artifact, and local LangGraph checkpoint exercised | Restart/recovery, artifact checksum, failed writes, remote-store semantics |
+| Model validation | Chronological split, persistence comparison, protected test, target gates, and artifact inference | Independent observation backtest, calibration, seasonal/site holdout, rollback procedure |
+| Graph integration | Daily no-network report path | Provider-backed hourly partial failures, checkpoint recovery, alert-rule coverage |
+| LLM | Not enabled in this local build; reports use deterministic templates | Contract tests only if an approved LLM provider is added |
+| Dashboard | Pages, empty states, and read-only query path implemented | Browser/accessibility review on populated data and mobile; deployed read path |
+| End-to-end | Synthetic forecast-ledger test and daily graph workflow | Owner-approved source run, persistent service, scheduled workflow, recovery, live evidence |
 
 Test fixtures must be synthetic and separate from production data. Screenshots are labeled as local test evidence unless taken from a genuine deployment.
 
@@ -705,24 +660,28 @@ Supporting Mermaid diagrams:
 
 | ID | Dependency or parameter | Gate |
 |---|---|---|
-| LLD-OD-001 | AQI averaging windows, pollutant completeness, historical label availability | Pin the current EPA method version and verify inputs before target implementation |
-| LLD-OD-002 | OpenAQ API key, station mapping, pollutant coverage, source licenses, and archive | Verify each gate before using or redistributing station data |
-| LLD-OD-003 | UV source and hourly history | Verify before UV label generation |
-| LLD-OD-004 | Hopsworks quotas and SDK behavior | Verify disposable project before storage implementation |
-| LLD-OD-005 | Durable graph checkpointer and dashboard read path | Select and test a supported persistent service |
-| LLD-OD-006 | Window completeness, imputation, and measurable-rain threshold | Confirm with EDA and source resolution |
-| LLD-OD-007 | Drift thresholds, sample minimums, promotion deltas | Calibrate with chronological backtests before automatic retraining |
-| LLD-OD-008 | Alert thresholds and authoritative citations | Populate and approve before public alert activation |
+| LLD-OD-001 | AQI observation labels | EPA 2026 calculator and provenance checks exist; source license, approved station map, complete pollutant windows, and production labels remain open |
+| LLD-OD-002 | OpenAQ API key, station mapping, pollutant coverage, source licenses, and archive | Metadata/history probes exist; approve each source and map, and establish usable multi-pollutant coverage before AQI output |
+| LLD-OD-003 | UV source and hourly labels | UV model training is blocked because historical forecast archive values are not independent observations |
+| LLD-OD-004 | Hopsworks quotas and SDK behavior | No Hopsworks client is implemented; credentials alone do not enable remote storage |
+| LLD-OD-005 | Durable graph checkpointer and dashboard read path | Local SQLite checkpoint/read path is implemented; select and test persistent remote services before deployment |
+| LLD-OD-006 | Window completeness, imputation, and measurable-rain threshold | Exact hourly join is implemented; rain-probability training stays blocked pending observed labels and a validated event threshold |
+| LLD-OD-007 | Drift thresholds, sample minimums, promotion deltas | Safeguarded local checks exist; calibrate with independent chronological backtests before automatic retraining |
+| LLD-OD-008 | Alert thresholds and authoritative citations | Rules are configuration-driven; populate and approve before public alerts are activated |
+| LLD-OD-009 | Open-Meteo intended use | Confirm current non-commercial terms and attribution for the actual intended project before live ingestion/public distribution |
+| LLD-OD-010 | Hosting and schedule | CI checks only; deployment, durable state, secrets, schedule, and recovery remain unconfigured |
+
+The local forecast ledger marks model-derived rows `experimental_model_forecast` and stores the feature schema plus ERA5 training-label provenance. Provider forecast rows remain separate and include source product, grid coordinates, fetch time, and metadata. AQI rows are explicitly unavailable until the source and area-map gates pass. The Streamlit theme uses the requested maroon/tan/cream/blue palette, while the dashboard opens safely on an empty local database.
 
 ## 21. Traceability and Acceptance
 
 | PRD/TRD requirements | LLD modules | Validation |
 |---|---|---|
-| PRD-FR-001 to 008; TRD-004 to 013 | Sources, validation, features, targets | Adapter, quality, horizon, and leakage checks |
+| PRD-FR-001 to 008; TRD-004 to 013 | Sources, ingestion, features, targets | Adapter, quality, exact horizon, and leakage checks; AQI source gate remains open |
 | PRD-FR-009 to 013; TRD-014 to 026 | Models, evaluation, registry, explanations | Temporal scores, promotion, rollback, explainer checks |
-| PRD-FR-014 to 018; TRD-027 to 029 | State, graph, agents, LLM | Node transitions, checkpoint and fallback behavior |
-| PRD-FR-019; TRD-030 to 032 | CLI and GitHub workflow contracts | Schedule, idempotency, permissions, recovery |
-| PRD-FR-020 to 023; TRD-033 to 039 | Read API, dashboard, logs, security | UI states, no-secret review, freshness and resource checks |
+| PRD-FR-014 to 018; TRD-027 to 029 | State, graph, deterministic agents | Local daily path and checkpoint tests; remote recovery and optional LLM remain open |
+| PRD-FR-019; TRD-030 to 032 | CLI and GitHub workflow | CLI and CI checks implemented; scheduling, durable idempotency, and recovery remain open |
+| PRD-FR-020 to 023; TRD-033 to 039 | Dashboard, local read API, logs, security | Read-only pages and empty states implemented; populated-browser and deployed service checks remain open |
 
 LLD acceptance requires module contracts, algorithms, model policy, alert-rule structure, graph topology, recovery procedures, logging/security behavior, test plan, and explicit implementation gates. Unresolved services remain in the cross-document consistency audit.
 
@@ -769,3 +728,4 @@ All web references accessed 2026-12-11.
 | 2.0 | 2026-12-11 | AgentWeather Engineering Team | Preserve source/station provenance through pollutant windows and require it for combined AQI estimates by default. |
 | 2.1 | 2026-12-11 | AgentWeather Engineering Team | Load ignored local .env values for CLI configuration, with process environment values taking precedence. |
 | 2.2 | 2026-12-11 | AgentWeather Engineering Team | Retry transient OpenAQ HTTP failures and preserve partial sensor-history results when candidate endpoints fail. |
+| 2.3 | 2026-12-11 | AgentWeather Engineering Team | Record the local implementation modules, verification coverage, ERA5 label semantics, blocked UV/rain-probability/AQI training, experimental forecast status, requested Streamlit palette, and remaining production gates. |

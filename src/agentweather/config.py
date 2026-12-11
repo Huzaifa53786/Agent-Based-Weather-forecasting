@@ -72,9 +72,11 @@ class ProjectSettings:
     environment: str
     log_level: str
     config_dir: Path
+    database_path: Path
     weather_backfill_years: int
     aqi_standard: str
     aqi_method_version: str
+    automatic_drift_retraining_enabled: bool
     openaq_api_key: str | None = field(default=None, repr=False)
     groq_api_key: str | None = field(default=None, repr=False)
     hopsworks_api_key: str | None = field(default=None, repr=False)
@@ -89,6 +91,10 @@ class ProjectSettings:
         config_dir = Path(config_value).expanduser()
         if not config_dir.is_absolute():
             config_dir = Path.cwd() / config_dir
+        database_value = values.get("AGENTWEATHER_DB_PATH", "data/agentweather.sqlite3")
+        database_path = Path(database_value).expanduser()
+        if not database_path.is_absolute():
+            database_path = Path.cwd() / database_path
 
         try:
             backfill_years = int(values.get("BACKFILL_WEATHER_YEARS", "5"))
@@ -101,17 +107,19 @@ class ProjectSettings:
         if aqi_standard != SUPPORTED_AQI_STANDARD:
             raise ValueError(f"AQI_STANDARD must be {SUPPORTED_AQI_STANDARD!r}")
 
-        aqi_method_version = values.get(
-            "AQI_METHOD_VERSION", SUPPORTED_AQI_METHOD_VERSION
-        ).strip().lower()
+        aqi_method_version = (
+            values.get("AQI_METHOD_VERSION", SUPPORTED_AQI_METHOD_VERSION).strip().lower()
+        )
         if aqi_method_version != SUPPORTED_AQI_METHOD_VERSION:
-            raise ValueError(
-                f"AQI_METHOD_VERSION must be {SUPPORTED_AQI_METHOD_VERSION!r}"
-            )
+            raise ValueError(f"AQI_METHOD_VERSION must be {SUPPORTED_AQI_METHOD_VERSION!r}")
 
         log_level = values.get("AGENTWEATHER_LOG_LEVEL", "INFO").strip().upper()
         if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise ValueError("AGENTWEATHER_LOG_LEVEL must be a standard Python log level")
+
+        retraining_value = values.get("AUTOMATIC_DRIFT_RETRAINING_ENABLED", "false").strip().lower()
+        if retraining_value not in {"true", "false"}:
+            raise ValueError("AUTOMATIC_DRIFT_RETRAINING_ENABLED must be true or false")
 
         def optional_secret(name: str) -> str | None:
             value = values.get(name, "").strip()
@@ -121,9 +129,11 @@ class ProjectSettings:
             environment=values.get("AGENTWEATHER_ENV", "development").strip().lower(),
             log_level=log_level,
             config_dir=config_dir,
+            database_path=database_path,
             weather_backfill_years=backfill_years,
             aqi_standard=aqi_standard,
             aqi_method_version=aqi_method_version,
+            automatic_drift_retraining_enabled=retraining_value == "true",
             openaq_api_key=optional_secret("OPENAQ_API_KEY"),
             groq_api_key=optional_secret("GROQ_API_KEY"),
             hopsworks_api_key=optional_secret("HOPSWORKS_API_KEY"),

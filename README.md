@@ -1,80 +1,121 @@
 # AgentWeather
 
-AgentWeather is a planned forecasting system for six weather and air-quality metrics across five locations in Karachi. It is being built from the approved product and technical specifications. This repository currently contains the project foundation and configuration checks; ingestion, modeling, agents, persistence, and the dashboard are not implemented yet.
+AgentWeather is a local-first, provenance-aware 24-hour weather forecasting system for five Karachi areas. It includes weather ingestion, time-safe feature generation, model comparison, a forecast ledger, a deterministic LangGraph workflow, drift safeguards, and a read-only Streamlit dashboard.
+
+The system is complete as a local development build. It does not claim verified AQI forecasts, live model performance, or production deployment. See [Project Progress](docs/project_management/PROJECT_PROGRESS.md) for the exact external gates.
 
 ## Project scope
 
-- Forecast AQI, temperature, precipitation amount and rain probability, relative humidity, UV Index, wind speed, and wind direction at one target exactly 24 hours after the forecast origin.
-- Support Clifton Beach, Saddar, North Nazimabad, Malir/Jinnah Airport, and Kemari/Port. Provider grid or station resolution will be shown honestly.
-- Attempt up to five years of hourly weather backfill. AQI and UV history will use only verified coverage.
-- Use one model set per output across locations, with a deterministic supervisor coordinating four LangGraph domain agents.
-- Use GitHub Actions as the automation baseline and prepare a read-only Streamlit dashboard.
-
-See [`docs/`](docs/) for approved requirements/designs and [project progress](docs/project_management/PROJECT_PROGRESS.md) for implementation status and remaining gates.
+- One forecast point exactly 24 hours after its origin for Clifton Beach, Saddar, North Nazimabad, Malir/Jinnah Airport, and Kemari/Port.
+- Eight outputs: AQI, temperature, precipitation amount, rain probability, humidity, UV Index, wind speed, and wind direction.
+- A five-year weather backfill using ERA5 for consistent hourly temperature, humidity, precipitation, and wind. Historical forecast records separately supply UV and precipitation probability where available.
+- One model set per output across all locations, chronological train/validation/protected-test partitions, a 24-hour persistence baseline, guarded promotion, and validation permutation importance.
+- Four deterministic LangGraph agents: Forecast, Alert, Weather Report, and Drift, coordinated by a supervisor.
+- A public-safe, read-only local dashboard with explicit freshness, provenance, partial/unavailable states, and empty states.
 
 ## Development setup
 
 Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/).
 
-```shell
-uv sync --group dev
-```
-
-To check that the local project configuration is valid:
-
-```shell
+```powershell
+uv sync --locked --group dev
 uv run agentweather config-check
 ```
 
-To inspect up to 48 hours of weather coverage for one configured location, use the `weather-preview` command. Supply timezone-aware ISO-8601 bounds (the end is exclusive):
+The project reads `.env` from the repository root and gives process environment values precedence. `.env` is ignored by Git. The example file includes a local database path and keeps automatic drift retraining disabled.
 
-```shell
-uv run agentweather weather-preview --kind forecast --location-id saddar --start 2026-12-10T00:00:00+00:00 --end 2026-12-11T00:00:00+00:00
+## Local data workflow
+
+The free Open-Meteo API is limited to non-commercial use and requires attribution. The commands that ingest or forecast data require an explicit flag so the operator first verifies that the intended use complies with the current [terms](https://open-meteo.com/en/terms). The source returns grid-cell model data, not measurements at each named neighborhood.
+
+Run the five-year backfill after verifying the source terms:
+
+```powershell
+uv run agentweather weather-backfill --years 5 --confirm-open-meteo-noncommercial-use
 ```
 
-The preview prints coverage metadata only; it does not save or archive the returned data. The weather source is still subject to the terms and attribution gate below.
+Run one hourly forecast/agent cycle after verifying the source terms:
 
-To discover OpenAQ location candidates around all five configured areas, provide an explicit catalog search radius in meters:
+```powershell
+uv run agentweather workflow --run-type hourly --confirm-open-meteo-noncommercial-use
+```
 
-```shell
+Train all available targets, or select one target:
+
+```powershell
+uv run agentweather train
+uv run agentweather train --target temperature_c
+```
+
+The training command reports insufficient data rather than inventing records. AQI training remains blocked until complete, licensed pollutant observations and an approved station-to-area map are available. UV and rain-probability model training also remains blocked until suitable independent observations and a validated rain-event threshold are available. Other eligible weather models use ERA5 reanalysis labels, so even a locally promoted model is experimental and its score is not an independent station-observation accuracy estimate.
+
+Run the daily training/report path or inspect drift and local state:
+
+```powershell
+uv run agentweather workflow --run-type daily
+uv run agentweather drift-check
+uv run agentweather status
+```
+
+Local records are stored in `data/agentweather.sqlite3`; model artifacts are stored alongside the database. SQLite, artifacts, and LangGraph checkpoints are local-development storage only. They are not durable on a GitHub-hosted runner.
+
+To inspect one source response without saving records, use `weather-preview` with timezone-aware UTC bounds no more than 48 hours apart:
+
+```powershell
+uv run agentweather weather-preview --kind forecast --location-id saddar --start 2026-12-10T00:00:00Z --end 2026-12-11T00:00:00Z
+```
+
+The preview reports record counts, missingness, and returned grid coordinates. It does not print measurement values or persist data.
+
+## AQI source discovery
+
+OpenAQ integration is currently limited to metadata and summary-only history probes. They do not feed AQI labels or model training. A catalog lookup needs `OPENAQ_API_KEY` in the ignored local `.env` file:
+
+```powershell
 uv run agentweather aqi-source-probe --radius-m 25000
 ```
 
-This read-only command reports candidate coordinates, distance, provider, owner, sensor parameters, reporting span, and license permissions/attribution metadata. The OpenAQ API allows a search radius up to 25 km; that broad catalog radius is not an approved station-to-area assignment threshold. The command does not fetch measurements, approve stations, or save results. It requires `OPENAQ_API_KEY` in the ignored local `.env` or process environment.
+Use candidate IDs from a current owner-reviewed catalog capture with `aqi-sensor-history-probe`. The command emits hourly coverage, missingness, and gap summaries only. Do not treat a nearby catalog result as an approved station assignment. The user-provided probe evidence to date does not establish complete multi-pollutant coverage or source approval.
 
-To inspect hourly PM2.5 coverage for the provisional five-area candidates and the Malir alternative, run:
+The AQI calculation module implements the configured U.S. EPA method/version and strict pollutant-window provenance checks. Calculations are available to callers supplying valid records and policy, but production AQI labels and public AQI forecasts remain disabled.
+
+## Dashboard
+
+Start the dashboard from the repository root:
 
 ```powershell
-uv run agentweather aqi-sensor-history-probe `
-  --candidate clifton_beach=4815820 `
-  --candidate saddar=4804767 `
-  --candidate north_nazimabad=4808325 `
-  --candidate malir_airport=6346774 `
-  --candidate malir_airport=4838712 `
-  --candidate kemari=6135449 `
-  --start 2025-06-20T00:00:00Z `
-  --end 2026-12-11T00:00:00Z |
-  Set-Content -Encoding utf8 aqi-sensor-history-probe.json
+uv run streamlit run dashboard/streamlit_app.py
 ```
 
-This command requests precomputed hourly data in UTC, then emits only counts, gap lengths, monthly coverage, flag counts, and within-hour sample completeness. It does not print measurement values or write raw measurements; the JSON summary file is ignored by Git. Queries are paged in calendar-year chunks and paced to fit OpenAQ's general API rate limit. Transient HTTP 429 and 5xx responses receive up to two retries. If a candidate or sensor still fails, the command continues and records the failure in the JSON `errors` array; the report's `status` is `partial`. HTTP 401/403 stops further requests. The requested end is exclusive. No distance or freshness threshold is applied, and these candidates remain unapproved pending owner review.
+It reads SQLite in read-only mode. Before a local ingestion run, it displays explicit empty/unavailable states. It presents one 24-hour forecast point and labels provider forecasts separately from trained AgentWeather models. The requested palette is set in `.streamlit/config.toml`: maroon `#790D16`, tan `#E5D3AF`, cream `#F5EFE1`, and blue `#AEC4D4`.
 
-Configuration is read from environment variables and `config/locations.toml`. Copy `.env.example` to `.env` only when you need local secrets, then run commands with `uv run --env-file .env ...`. Never commit `.env` or place credentials in source files, logs, or issue reports.
+## Verification
 
-## Quality checks
+```powershell
+uv run ruff check src tests dashboard
+uv run ruff format --check src tests dashboard
+uv run mypy
+uv run python -m compileall -q src dashboard tests
+uv run python -m unittest discover -s tests -v
+```
 
-The initial GitHub Actions workflow checks formatting, lint, typing, Python syntax, and the approved local configuration. Feature-specific automated tests and dependency/security review will be added with the corresponding implementation work. No production data, model metrics, live API results, or deployment is claimed by this foundation.
+GitHub Actions runs the same checks on pushes and pull requests. There is no live-provider integration test and no scheduled ingestion job enabled.
 
-## Services and credentials
+## Production gates
 
-Weather, air-quality, storage, registry, checkpoint, LLM, and dashboard services remain subject to the verification gates in the design documents. Keep provider tokens in local environment variables or protected repository/deployment secrets; the example environment file contains no credentials.
+- **AQI:** owner-approved pollutant source/license, station mapping, averaging coverage, and complete historical labels.
+- **Weather terms:** owner verification that the intended public project and any redistribution fit Open-Meteo's current use terms; attribution must remain visible.
+- **Durability:** an approved remote database, feature store, artifact store, and LangGraph checkpointer. Hopsworks credentials in `.env` are configuration only; no Hopsworks connector is enabled.
+- **Deployment and automation:** a durable read-only dashboard data path, provider secrets, workflow persistence/recovery, and verified hosting. No production deployment or schedule is claimed.
+- **Drift retraining:** independent matured observation labels and calibrated thresholds; it remains disabled by default.
 
-For local CLI use, copy `.env.example` to `.env` in the repository root and add only credentials for integrations you have configured. The CLI reads `.env` when present; process environment variables take precedence. `.env` is ignored by Git and must not be committed.
+The optional Groq and Hopsworks environment variables are reserved configuration values. The local build does not call those services. Never commit `.env`, API keys, local databases, model artifacts, or raw probe outputs.
 
-The AQI module follows the May 2026 EPA Technical Assistance Document, builds complete pollutant windows, selects daily maxima for supported 1-hour and 8-hour pollutants, applies EPA's SO2 alternate-window rule, calculates sub-indices, and can combine them into an estimate when the caller explicitly supplies a required-pollutant policy. It carries source, product, station or grid, and location provenance through windows and sub-indices; traceable combined estimates require provenance by default. Complete hourly coverage is a conservative project policy because the EPA daily AQI guidance does not specify a general minimum for incomplete hourly windows. Karachi source licensing, station mapping, and pollutant coverage remain open, so the project does not generate production AQI labels or forecasts.
+## References
 
-## License and attribution
-
-The Open-Meteo weather adapter is a candidate integration. Its free API is limited to non-commercial use and requires attribution under its stated terms; confirm that the intended deployment fits those terms before enabling scheduled ingestion or public data redistribution. See the [Open-Meteo terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing).
-
-OpenAQ is a candidate pollutant source. Its catalog probe reports source-level license and attribution metadata, but source terms, station mapping, pollutant coverage, and observation history still require review before measurements can be retained or redistributed. WAQI data is not used for the archive/public-dashboard path because its current API terms prohibit cached or archived redistribution. The license for this repository has not yet been selected.
+- [Approved requirements and technical design](docs/requirements/PRD.md)
+- [Approved Low-Level Design](docs/design/LLD.md)
+- [Project progress and remaining gates](docs/project_management/PROJECT_PROGRESS.md)
+- [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api)
+- [Open-Meteo Historical Forecast API](https://open-meteo.com/en/docs/historical-forecast-api)
+- [Open-Meteo terms](https://open-meteo.com/en/terms)

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
-from typing import Literal, Sequence
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agentweather.config import SUPPORTED_AQI_METHOD_VERSION
@@ -245,18 +246,14 @@ def build_daily_maximum_window(
     elif pollutant == "co" and averaging_period == "8h":
         start_hours = range(24)
     else:
-        raise AqiMethodError(
-            f"No daily maximum selection rule for {pollutant} {averaging_period}"
-        )
+        raise AqiMethodError(f"No daily maximum selection rule for {pollutant} {averaging_period}")
 
     try:
         timezone = ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise AqiMethodError(f"Unknown timezone: {timezone_name!r}") from exc
     local_day_start = datetime.combine(reporting_date, time.min, tzinfo=timezone)
-    local_day_end = datetime.combine(
-        reporting_date + timedelta(days=1), time.min, tzinfo=timezone
-    )
+    local_day_end = datetime.combine(reporting_date + timedelta(days=1), time.min, tzinfo=timezone)
     day_start_utc = local_day_start.astimezone(UTC)
     day_end_utc = local_day_end.astimezone(UTC)
     if day_end_utc - day_start_utc != timedelta(hours=24):
@@ -304,9 +301,7 @@ def build_daily_maximum_window(
         provenances.add(sample.provenance)
 
     if len(provenances) > 1:
-        raise AqiMethodError(
-            "Hourly values in one pollutant day must share source provenance"
-        )
+        raise AqiMethodError("Hourly values in one pollutant day must share source provenance")
 
     missing = expected_ends.difference(values_by_end)
     if missing:
@@ -318,10 +313,7 @@ def build_daily_maximum_window(
     candidates = [
         build_pollutant_window(
             pollutant,
-            [
-                values_by_end[start + timedelta(hours=hour)]
-                for hour in range(1, period_hours + 1)
-            ],
+            [values_by_end[start + timedelta(hours=hour)] for hour in range(1, period_hours + 1)],
             window_start_utc=start,
             window_end_utc=end,
         )
@@ -448,22 +440,30 @@ def calculate_us_epa_subindex(
     if window.pollutant == "o3" and window.averaging_period == "1h" and not allow_ozone_1h:
         raise AqiMethodError("Ozone 1-hour AQI requires an explicitly enabled method policy")
 
-    if window.pollutant == "o3" and window.averaging_period == "1h" and concentration < Decimal(
-        "0.125"
+    if (
+        window.pollutant == "o3"
+        and window.averaging_period == "1h"
+        and concentration < Decimal("0.125")
     ):
         raise AqiMethodError("Ozone 1-hour values below 0.125 ppm have no EPA AQI sub-index")
-    if window.pollutant == "o3" and window.averaging_period == "8h" and concentration > Decimal(
-        "0.200"
+    if (
+        window.pollutant == "o3"
+        and window.averaging_period == "8h"
+        and concentration > Decimal("0.200")
     ):
         raise AqiMethodError(
             "Ozone 8-hour values above 0.200 ppm require an eligible 1-hour window"
         )
-    if window.pollutant == "so2" and window.averaging_period == "1h" and concentration >= Decimal(
-        "305"
+    if (
+        window.pollutant == "so2"
+        and window.averaging_period == "1h"
+        and concentration >= Decimal("305")
     ):
         raise AqiMethodError("SO2 1-hour values at or above 305 ppb require the EPA 24-hour rule")
-    if window.pollutant == "so2" and window.averaging_period == "24h" and concentration < Decimal(
-        "305"
+    if (
+        window.pollutant == "so2"
+        and window.averaging_period == "24h"
+        and concentration < Decimal("305")
     ):
         raise AqiMethodError("SO2 24-hour values below 305 ppb do not define an EPA sub-index")
 
@@ -488,12 +488,9 @@ def calculate_us_epa_subindex(
         else:
             raise AqiMethodError("Concentration falls outside the pinned EPA breakpoint table")
 
-    index_value = (
-        Decimal(matched.index_high - matched.index_low)
-        / (matched.concentration_high - matched.concentration_low)
-        * (concentration - matched.concentration_low)
-        + Decimal(matched.index_low)
-    )
+    index_value = Decimal(matched.index_high - matched.index_low) / (
+        matched.concentration_high - matched.concentration_low
+    ) * (concentration - matched.concentration_low) + Decimal(matched.index_low)
     index = int(index_value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
     return AqiSubIndex(
         pollutant=window.pollutant,
@@ -616,9 +613,7 @@ def calculate_us_epa_overall_aqi(
     if require_source_provenance and any(window.provenance is None for window in windows):
         raise AqiMethodError("Every AQI window must include source provenance")
     provenance_locations = {
-        window.provenance.location_id
-        for window in windows
-        if window.provenance is not None
+        window.provenance.location_id for window in windows if window.provenance is not None
     }
     if len(provenance_locations) > 1:
         raise AqiMethodError("AQI windows must refer to the same location_id")
@@ -637,8 +632,7 @@ def calculate_us_epa_overall_aqi(
     so2_windows = [window for window in windows if window.pollutant == "so2"]
     other_windows = [window for window in windows if window.pollutant != "so2"]
     subindices = [
-        calculate_us_epa_subindex(window, allow_ozone_1h=allow_ozone_1h)
-        for window in other_windows
+        calculate_us_epa_subindex(window, allow_ozone_1h=allow_ozone_1h) for window in other_windows
     ]
     if so2_windows:
         so2_hourly = next(
@@ -660,13 +654,7 @@ def calculate_us_epa_overall_aqi(
     subindices.sort(key=lambda item: (item.pollutant, item.averaging_period))
     overall_index = max(subindex.index for subindex in subindices)
     drivers = tuple(
-        sorted(
-            {
-                subindex.pollutant
-                for subindex in subindices
-                if subindex.index == overall_index
-            }
-        )
+        sorted({subindex.pollutant for subindex in subindices if subindex.index == overall_index})
     )
     return AqiEstimate(
         index=overall_index,

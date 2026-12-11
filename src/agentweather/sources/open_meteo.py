@@ -8,21 +8,24 @@ they are modeled forecasts, not a verified historical station archive.
 from __future__ import annotations
 
 import json
+import time
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from agentweather.domain import SourceQuery, SourceValue
+from agentweather.domain import DataSemantics, SourceQuery, SourceValue
 from agentweather.errors import SourceFetchError
 
-AdapterKind = Literal["forecast", "archive"]
+AdapterKind = Literal["forecast", "archive", "historical_forecast"]
 
 _ENDPOINTS = {
     "forecast": "https://api.open-meteo.com/v1/forecast",
     "archive": "https://archive-api.open-meteo.com/v1/archive",
+    "historical_forecast": "https://historical-forecast-api.open-meteo.com/v1/forecast",
 }
 
 _FIELDS: dict[str, tuple[str, str]] = {
@@ -44,14 +47,16 @@ _ARCHIVE_VARIABLES = frozenset(
         "wind_direction_deg",
     }
 )
+_HISTORICAL_FORECAST_VARIABLES = frozenset(_FIELDS)
 
 
 class OpenMeteoWeatherAdapter:
     """Fetch UTC hourly weather for one configured Karachi location.
 
-    ``archive`` pins ERA5-Land so the five-year training backfill uses one
-    named reanalysis product. The API remains a source candidate: deployments
-    must comply with the provider's current license and attribution terms.
+    ``archive`` pins a named reanalysis product. The separate
+    ``historical_forecast`` product preserves forecast semantics and exposes
+    fields such as UV index and precipitation probability. Deployments must
+    comply with the provider's current license and attribution terms.
     """
 
     def __init__(
@@ -59,14 +64,14 @@ class OpenMeteoWeatherAdapter:
         kind: AdapterKind,
         *,
         timeout_seconds: float = 30.0,
-        archive_model: str = "era5_land",
+        archive_model: str = "era5",
     ) -> None:
         if kind not in _ENDPOINTS:
             raise ValueError("kind must be 'forecast' or 'archive'")
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be greater than zero")
-        if archive_model != "era5_land":
-            raise ValueError("The archive adapter currently pins model='era5_land'")
+        if archive_model not in {"era5_land", "era5"}:
+            raise ValueError("archive_model must be 'era5_land' or 'era5'")
         self.kind = kind
         self.timeout_seconds = timeout_seconds
         self.archive_model = archive_model
@@ -101,22 +106,42 @@ class OpenMeteoWeatherAdapter:
             headers={"User-Agent": "AgentWeather/0.1 (+public research project)"},
         )
 
-        try:
-            with urlopen(request, timeout=self.timeout_seconds) as response:
-                payload = json.loads(response.read())
-        except HTTPError as exc:
-            raise SourceFetchError(f"Open-Meteo returned HTTP {exc.code}") from exc
-        except (URLError, TimeoutError, OSError) as exc:
-            raise SourceFetchError("Open-Meteo request failed") from exc
-        except json.JSONDecodeError as exc:
-            raise SourceFetchError("Open-Meteo returned invalid JSON") from exc
-
+        payload = None
+        for attempt in range(3):
+            try:
+                with urlopen(request, timeout=self.timeout_seconds) as response:
+                    try:
+                        payload = json.loads(response.read())
+                    except json.JSONDecodeError as exc:
+                        raise SourceFetchError("Open-Meteo returned invalid JSON") from exc
+                break
+            except HTTPError as exc:
+                if attempt < 2 and (exc.code == 429 or 500 <= exc.code < 600):
+                    retry_after = exc.headers.get("Retry-After", "")
+                    try:
+                        delay = min(10.0, max(0.2, float(retry_after)))
+                    except ValueError:
+                        delay = 0.5 * (2**attempt)
+                    time.sleep(delay)
+                    continue
+                raise SourceFetchError(f"Open-Meteo returned HTTP {exc.code}") from exc
+            except (URLError, TimeoutError, OSError) as exc:
+                if attempt < 2:
+                    time.sleep(0.5 * (2**attempt))
+                    continue
+                raise SourceFetchError("Open-Meteo request failed after three attempts") from exc
         return self._parse_payload(payload, query, selected, start_utc, end_utc)
 
     def _selected_variables(self, variables: tuple[str, ...]) -> list[tuple[str, str]]:
         if len(set(variables)) != len(variables):
             raise ValueError("SourceQuery variables must be unique")
-        available = set(_FIELDS) if self.kind == "forecast" else _ARCHIVE_VARIABLES
+        available: Collection[str]
+        if self.kind == "archive":
+            available = _ARCHIVE_VARIABLES
+        elif self.kind == "historical_forecast":
+            available = _HISTORICAL_FORECAST_VARIABLES
+        else:
+            available = frozenset(_FIELDS)
         unsupported = set(variables) - available
         if unsupported:
             names = ", ".join(sorted(unsupported))
@@ -165,12 +190,19 @@ class OpenMeteoWeatherAdapter:
         fetched_at = datetime.now(UTC)
         grid_latitude = self._optional_coordinate(payload.get("latitude"))
         grid_longitude = self._optional_coordinate(payload.get("longitude"))
-        source_product = (
-            "open_meteo_forecast_best_match"
-            if self.kind == "forecast"
-            else f"open_meteo_{self.archive_model}"
+        source_product = {
+            "forecast": "open_meteo_forecast_best_match",
+            "archive": f"open_meteo_{self.archive_model}",
+            "historical_forecast": "open_meteo_historical_forecast",
+        }[self.kind]
+        semantics = cast(
+            DataSemantics,
+            {
+                "forecast": "forecast",
+                "archive": "reanalysis",
+                "historical_forecast": "historical_forecast",
+            }[self.kind],
         )
-        semantics = "forecast" if self.kind == "forecast" else "reanalysis"
         records: list[SourceValue] = []
 
         for variable, field in selected:

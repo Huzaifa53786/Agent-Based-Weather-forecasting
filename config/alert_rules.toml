@@ -1,0 +1,4 @@
+# Add deterministic, reviewed rules only after an authoritative source and
+# target-specific threshold are approved. No health-alert threshold is active.
+version = 1
+rules = []

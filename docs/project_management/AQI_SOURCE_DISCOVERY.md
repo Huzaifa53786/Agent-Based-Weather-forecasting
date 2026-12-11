@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Document ID | AQI-SD-001 |
-| Version | 1.4 |
-| Status | Five-area catalog, hourly coverage, and fallback candidates reviewed; source approval pending |
+| Version | 1.5 |
+| Status | Five-area catalog and hourly coverage reviewed; source approval pending |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
@@ -71,7 +71,7 @@ The owner supplied a summary-only probe output on 2026-12-11 for the half-open i
 
 The location metadata endpoint failed for Malir candidate 6346774 and Kemari candidate 6135449 with HTTP 500, so neither has sensor-level history in this capture. All four returned sensors report zero duplicate and flagged hours and 100% sub-hour sample completeness; that field does not remove the missing-hour gaps shown above. The Clifton PM2.5 sensor metadata ends at 2026-03-19 even though the location-level catalog entry was recently updated, so the location timestamp must not be mistaken for current PM2.5 coverage.
 
-**Coverage decision:** Malir alternate 4838712 is the strongest provisional history candidate by aggregate coverage, but it still misses 21.413% of requested hours and has a 1,087-hour gap. None of the returned histories provides continuous coverage for the full interval. These are screening results only; daily complete-window availability has not been calculated, and no station assignment, AQI label source, or training dataset is approved. Review the physical-area mapping, upstream rights/attribution, and daily-window coverage before selecting a source.
+**Coverage decision:** Malir alternate 4838712 remains the strongest returned history candidate by aggregate coverage, but it still misses 21.413% of requested hours and has a 1,087-hour gap. None of the returned histories provides continuous coverage for the full interval. These are screening results only; daily complete-window availability has not been calculated, and no station assignment, AQI label source, or training dataset is approved. Review the physical-area mapping, upstream rights/attribution, and daily-window coverage before selecting a source.
 
 The owner reran only locations 6346774 and 6135449 over the same interval. Both sensor-list endpoints returned HTTP 500 again. Treat these two candidate endpoints as unavailable for this comparison and avoid repeated retries until OpenAQ recovers or provides guidance. The catalog capture suggests two current fallback candidates for a new coverage probe:
 
@@ -80,7 +80,14 @@ The owner reran only locations 6346774 and 6135449 over the same interval. Both 
 | Malir / Jinnah Airport | [Engr Muzaffar Malir Cantonment, Askari 5 (4840233)](https://explore.openaq.org/locations/4840233) | 4.88 km | 13409122 | The Urban Unit / AirGradient | 2026-12-10 20:00 | CC BY 4.0 |
 | Kemari / Port | Karachi Metropolitan Corporation (4803209) | 5.55 km | 13377694 | The Urban Unit / AirGradient | 2026-12-10 15:00 | CC BY 4.0 |
 
-These catalog entries have not had sensor history probed and are not station assignments. The distances are screening data only. Confirm location identity with the owner and assess physical representativeness before using either candidate.
+The owner probed both fallback sensors over the same interval on 2026-12-11. The report completed with no request errors, but hourly coverage remains sparse:
+
+| Target area to review | Location / sensor | Observed hours | Coverage | Longest missing run | Missing runs | First–last observed hour UTC |
+|---|---|---:|---:|---:|---:|---|
+| Malir / Jinnah Airport | 4840233 / 13409122 | 7,712 / 12,936 | 59.617% | 988 h | 101 | 2025-06-23 17:00 – 2026-12-10 23:00 |
+| Kemari / Port | 4803209 / 13377694 | 1,471 / 12,936 | 11.371% | 9,260 h | 93 | 2025-06-20 06:00 – 2026-12-10 14:00 |
+
+Both reported zero duplicate and flagged hours and 100% sub-hour sample completeness; these values do not compensate for the missing-hour gaps. Malir 4840233 has a slightly shorter longest gap than 4838712 (988 h vs. 1,087 h), while 4838712 has higher overall coverage (78.587% vs. 59.617%). Compare valid complete-day windows before preferring one. Kemari 4803209 has only 11.371% coverage and a 9,260-hour gap; deprioritize it for hourly backfill and AQI labels. The distances remain screening data only, and neither catalog fallback is an approved station assignment. Confirm location identity and physical representativeness with the owner.
 
 ## Evidence required to approve a station map
 
@@ -107,6 +114,7 @@ All web references accessed 2026-12-11.
 8. Owner-run OpenAQ catalog probe output pasted into the project chat on 2026-12-11; full five-area metadata capture, no measurement data.
 9. Owner-run OpenAQ hourly coverage summary pasted into the project chat on 2026-12-11; four sensor summaries and two HTTP 500 endpoint errors, no measurement values.
 10. Owner-run targeted retry pasted into the project chat on 2026-12-11; the same two sensor-list endpoints returned HTTP 500.
+11. Owner-run fallback coverage summary pasted into the project chat on 2026-12-11; two sensor summaries, no request errors or measurement values.
 
 ## Revision History
 
@@ -114,3 +122,4 @@ All web references accessed 2026-12-11.
 |---|---|---|
 | 1.3 | 2026-12-11 | Add owner-run PM2.5 history coverage and gap findings; keep source approval gated. |
 | 1.4 | 2026-12-11 | Record repeated HTTP 500 responses and select catalog-based Malir and Kemari fallback candidates for probing. |
+| 1.5 | 2026-12-11 | Record the fallback probe results; retain Malir alternatives for daily-coverage comparison and deprioritize the tested Kemari fallback. |

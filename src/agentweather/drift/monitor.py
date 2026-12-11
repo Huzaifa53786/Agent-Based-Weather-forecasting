@@ -63,8 +63,16 @@ def should_retrain(
 def check_data_drift(database_path: Path, *, now_utc: datetime | None = None) -> dict[str, object]:
     """Compare recent non-forecast weather records with a fixed prior window."""
     now = (now_utc or datetime.now(UTC)).astimezone(UTC)
-    rows = read_weather_rows(database_path, variables=FORECAST_VARIABLES)
-    frame = pd.DataFrame(rows)
+    reference_start = now - timedelta(days=187)
+    rows = read_weather_rows(
+        database_path,
+        start_utc=reference_start,
+        variables=FORECAST_VARIABLES,
+    )
+    frame = pd.DataFrame(
+        rows,
+        columns=["event_time_utc", "value", "variable", "semantics"],
+    )
     feature_events: list[dict[str, object]] = []
     if frame.empty:
         result: dict[str, object] = {
@@ -79,7 +87,6 @@ def check_data_drift(database_path: Path, *, now_utc: datetime | None = None) ->
     # Provider forecast trajectories are not observations and do not count as
     # matured live evidence for retraining.
     frame = frame[frame["semantics"].isin({"reanalysis", "historical_forecast"})]
-    reference_start = now - timedelta(days=187)
     reference_end = now - timedelta(days=7)
     live_start = now - timedelta(days=7)
     prior = list_events(database_path, event_type="data_drift", limit=500)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 from components import alert_is_current, karachi_time, page_header, selected_location
-from data import events
+from data import events, forecasts
 
 settings = st.session_state.agentweather_settings
 registry = st.session_state.agentweather_registry
@@ -55,3 +55,26 @@ else:
                 f"Source rule: [{payload.get('source_reference')}]({payload.get('source_reference')})"
             )
             st.write(f"Forecast record: {payload.get('forecast_id')}")
+
+st.subheader("Latest forecast conditions · not an alert assessment")
+condition_rows = forecasts(str(settings.database_path), area_id)
+if condition_rows:
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Metric": row["metric"],
+                    "Forecast": row.get("value"),
+                    "Unit": row["unit"],
+                    "Status": row["status"].replace("_", " ").title(),
+                    "Target (PKT)": karachi_time(row.get("target_time_utc")),
+                }
+                for row in condition_rows
+            ]
+        ),
+        hide_index=True,
+        use_container_width=True,
+        alt="Forecast ledger values and source status. These values are not evaluated against alert thresholds.",
+    )
+else:
+    st.info("Forecast conditions will appear after a forecast run for this area.")

@@ -10,9 +10,12 @@ area_id = selected_location()
 reports = events(str(settings.database_path), "report", 100)
 if not reports:
     st.info(
-        "No report record is available yet. A daily workflow or alert-triggered report writes the first report."
+        "No report record is available yet. Changing the selected area fetches a forecast and saves a deterministic report."
     )
-    st.code("uv run agentweather workflow --run-type daily", language="powershell")
+    st.code(
+        "uv run agentweather workflow --run-type hourly --confirm-open-meteo-noncommercial-use",
+        language="powershell",
+    )
     st.stop()
 
 area_reports = []

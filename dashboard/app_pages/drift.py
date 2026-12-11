@@ -39,8 +39,9 @@ if model_rows:
         st.info("No trained candidate has passed the baseline and active-model promotion gate yet.")
 else:
     st.info(
-        "The local model registry is empty. Train only after actual weather history is ingested."
+        "The local model registry is empty. Historical reanalysis data is available for experimental weather-model comparisons; those scores do not measure independent station accuracy."
     )
+    st.code("uv run agentweather train --target temperature_c", language="powershell")
 
 drift = events(str(settings.database_path), "data_drift", 50)
 st.subheader("Data drift")

@@ -11,6 +11,7 @@ import pandas as pd
 from agentweather.config import LocationRegistry
 from agentweather.pipeline.features import (
     FEATURE_SCHEMA_VERSION,
+    LAG_HOURS,
     build_origin_features,
     load_weather_frame,
 )
@@ -26,10 +27,23 @@ def predict_active_models(
     registry: LocationRegistry,
     database_path: Path,
     origin_utc: Any,
+    *,
+    location_ids: tuple[str, ...] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Predict all metrics with active local artifacts; report missing artifacts safely."""
-    frame = load_weather_frame(database_path)
-    features = build_origin_features(frame, registry.locations, origin_utc)
+    origin = pd.Timestamp(origin_utc)
+    if origin.tzinfo is None:
+        origin = origin.tz_localize("UTC")
+    start_utc = (origin - pd.Timedelta(hours=max(LAG_HOURS))).to_pydatetime()
+    selected_ids = tuple(location_ids or ())
+    frame = load_weather_frame(
+        database_path,
+        location_id=selected_ids[0] if len(selected_ids) == 1 else None,
+        start_utc=start_utc,
+    )
+    features = build_origin_features(frame, registry.locations, origin.to_pydatetime())
+    if selected_ids:
+        features = features[features["location_id"].isin(selected_ids)].reset_index(drop=True)
     predictions: dict[str, dict[str, Any]] = {}
     if features.empty:
         return predictions

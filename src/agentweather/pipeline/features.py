@@ -32,12 +32,14 @@ def load_weather_frame(
     database_path: Path,
     *,
     location_id: str | None = None,
+    start_utc: datetime | None = None,
     include_forecasts: bool = True,
 ) -> pd.DataFrame:
     """Pivot safe persisted source rows into a location-hour-variable frame."""
     rows = read_weather_rows(
         database_path,
         location_id=location_id,
+        start_utc=start_utc,
         variables=FORECAST_VARIABLES,
     )
     if not rows:

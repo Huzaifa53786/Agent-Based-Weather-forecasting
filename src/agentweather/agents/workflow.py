@@ -98,7 +98,10 @@ def run_workflow(
             "candidate_training"
             if state.get("drift_summary", {}).get("retraining_requested")
             else (
-                "report" if state.get("alert_summary", {}).get("active_alert_count", 0) else "end"
+                "report"
+                if state.get("run_type") in {"hourly", "manual_recovery"}
+                or state.get("alert_summary", {}).get("active_alert_count", 0)
+                else "end"
             )
         ),
         {"candidate_training": "drift_training", "report": "report", "end": END},

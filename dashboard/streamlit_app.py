@@ -1,9 +1,11 @@
-"""Streamlit entry point for the public, read-only AgentWeather dashboard."""
+"""Streamlit entry point for the local interactive AgentWeather dashboard."""
 
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import streamlit as st
 
@@ -12,6 +14,10 @@ for import_path in (PROJECT_ROOT, PROJECT_ROOT / "src"):
     if str(import_path) not in sys.path:
         sys.path.insert(0, str(import_path))
 
+from agentweather.agents.domain_agents import (  # noqa: E402
+    forecast_agent_node,
+    report_agent_node,
+)
 from agentweather.config import (  # noqa: E402
     ProjectSettings,
     load_location_registry,
@@ -32,6 +38,50 @@ except ValueError as exc:
 
 st.session_state["agentweather_settings"] = settings
 st.session_state["agentweather_registry"] = registry
+
+
+def _refresh_selected_area_forecast() -> None:
+    """Refresh only the area the user just selected and save its report."""
+    area_id = st.session_state["area_id"]
+    try:
+        origin = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+        run_id = str(uuid4())
+        state = {
+            "run_id": run_id,
+            "origin_time_utc": origin.isoformat(),
+            "target_time_utc": (origin + timedelta(hours=24)).isoformat(),
+            "location_ids": [area_id],
+        }
+        result_state = forecast_agent_node(state, registry, settings)
+        result = result_state.get("forecast_summary", {})
+        if result.get("status") == "failed":
+            st.session_state["area_forecast_refresh"] = {
+                "location_id": area_id,
+                "status": "failed",
+                "reason": result.get("reason", "Forecast agent failed"),
+            }
+            st.cache_data.clear()
+            return
+        report_agent_node(result_state, settings)
+        st.session_state["area_forecast_refresh"] = {
+            "location_id": area_id,
+            "available_count": result["available_count"],
+            "forecast_count": result["forecast_count"],
+            "status": (
+                "complete"
+                if result["available_count"] >= result["forecast_count"] - 1
+                else "partial"
+            ),
+        }
+        st.cache_data.clear()
+    except Exception as exc:
+        st.session_state["area_forecast_refresh"] = {
+            "location_id": area_id,
+            "status": "failed",
+            "reason": f"{type(exc).__name__}: {exc}",
+        }
+
+
 st.sidebar.markdown("# AgentWeather")
 st.sidebar.caption("Karachi · 24-hour weather outlook")
 st.sidebar.selectbox(
@@ -41,9 +91,23 @@ st.sidebar.selectbox(
         item.name for item in registry.locations if item.location_id == area_id
     ),
     key="area_id",
+    on_change=_refresh_selected_area_forecast,
 )
 st.sidebar.caption("Weather source: Open-Meteo · attribution required")
+st.sidebar.caption("Selecting an area fetches and saves a fresh forecast for that area.")
 st.sidebar.caption("AQI is unavailable until its station source and mapping are approved.")
+refresh = st.session_state.get("area_forecast_refresh")
+if refresh and refresh.get("location_id") == st.session_state["area_id"]:
+    if refresh.get("status") == "complete":
+        st.sidebar.success(
+            f"Fresh forecast saved · {refresh['available_count']}/{refresh['forecast_count']} metrics"
+        )
+    elif refresh.get("status") == "partial":
+        st.sidebar.warning(
+            f"Forecast saved · {refresh['available_count']}/{refresh['forecast_count']} metrics; review source status."
+        )
+    else:
+        st.sidebar.error(f"Forecast refresh failed · {refresh.get('reason', 'unknown error')}")
 
 pages = {
     "Forecast": [

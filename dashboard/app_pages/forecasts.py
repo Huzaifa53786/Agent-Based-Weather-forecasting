@@ -19,20 +19,19 @@ area = next(item for item in registry.locations if item.location_id == area_id)
 page_header("Forecasts", f"Source context and forecast ledger for {area.name}")
 
 records = forecasts(str(settings.database_path), area_id)
-if not records:
-    st.info("No persisted forecast records are available for this area.")
-    st.stop()
-
-origin = records[0].get("origin_time_utc")
-target = records[0].get("target_time_utc")
-st.markdown(f"**Origin:** {karachi_time(origin)}  ·  **Target:** {karachi_time(target)}")
-st.caption(f"UTC origin: {origin} · UTC target: {target}")
-metric_grid(records)
+if records:
+    origin = records[0].get("origin_time_utc")
+    target = records[0].get("target_time_utc")
+    st.markdown(f"**Origin:** {karachi_time(origin)}  ·  **Target:** {karachi_time(target)}")
+    st.caption(f"UTC origin: {origin} · UTC target: {target}")
+    metric_grid(records)
+else:
+    st.info("No forecast points are stored for this area yet. Change the area in the sidebar to fetch it.")
 
 st.subheader("Historical source context")
 metric = st.selectbox(
     "Metric for historical context",
-    options=list(METRIC_LABELS),
+    options=["temperature_c", *(key for key in METRIC_LABELS if key != "temperature_c")],
     format_func=lambda key: METRIC_LABELS[key],
     key="forecast_context_metric",
 )

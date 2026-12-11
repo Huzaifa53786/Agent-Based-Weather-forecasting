@@ -38,6 +38,7 @@ def run_forecast_agent(
     origin_utc: datetime | None = None,
     run_id: str | None = None,
     fetch_live: bool = True,
+    location_ids: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     """Fetch if requested and write exactly one forecast point per metric/site."""
     origin = (
@@ -47,9 +48,35 @@ def run_forecast_agent(
     run = run_id or str(uuid4())
     ingestion = None
     if fetch_live:
-        ingestion = ingest_live_forecast(registry, database_path, origin)
-    model_predictions = predict_active_models(registry, database_path, origin)
-    source_rows = read_weather_rows(database_path)
+        ingestion = ingest_live_forecast(
+            registry,
+            database_path,
+            origin,
+            location_ids=location_ids,
+        )
+    model_predictions = predict_active_models(
+        registry,
+        database_path,
+        origin,
+        location_ids=location_ids,
+    )
+    selected_locations = registry.locations
+    if location_ids is not None:
+        selected_ids = set(location_ids)
+        unknown = selected_ids - {item.location_id for item in registry.locations}
+        if unknown:
+            raise ValueError(f"Unknown location IDs: {', '.join(sorted(unknown))}")
+        selected_locations = tuple(
+            item for item in registry.locations if item.location_id in selected_ids
+        )
+        if not selected_locations:
+            raise ValueError("At least one location ID is required for forecast generation")
+    source_rows = read_weather_rows(
+        database_path,
+        location_id=selected_locations[0].location_id if len(selected_locations) == 1 else None,
+        start_utc=target_time,
+        variables=WEATHER_MODEL_TARGETS,
+    )
     direct_predictions: dict[str, dict[str, dict[str, Any]]] = {}
     for row in source_rows:
         if row["semantics"] != "forecast" or row["event_time_utc"] != target_time.isoformat():
@@ -60,7 +87,7 @@ def run_forecast_agent(
 
     created = datetime.now(UTC).isoformat()
     forecast_rows: list[dict[str, Any]] = []
-    for location in registry.locations:
+    for location in selected_locations:
         for metric, unit in OUTPUTS.items():
             result: dict[str, Any]
             model_record = model_predictions.get(metric, {})
@@ -140,7 +167,7 @@ def run_forecast_agent(
         "run_id": run,
         "origin_time_utc": origin.isoformat(),
         "target_time_utc": target_time.isoformat(),
-        "location_count": len(registry.locations),
+        "location_count": len(selected_locations),
         "forecast_count": len(forecast_rows),
         "available_count": sum(row["value"] is not None for row in forecast_rows),
         "unavailable_count": sum(row["value"] is None for row in forecast_rows),

@@ -121,6 +121,8 @@ def ingest_live_forecast(
     registry: LocationRegistry,
     database_path: Path,
     origin_utc: datetime,
+    *,
+    location_ids: tuple[str, ...] | None = None,
 ) -> dict[str, object]:
     """Persist 48 hours of provider forecast inputs for a future 24-hour point."""
     if origin_utc.tzinfo is None:
@@ -131,7 +133,19 @@ def ingest_live_forecast(
     fetched = 0
     errors = []
     adapter = OpenMeteoWeatherAdapter("forecast")
-    for configured in registry.locations:
+    configured_locations = registry.locations
+    if location_ids is not None:
+        requested = set(location_ids)
+        available = {item.location_id for item in registry.locations}
+        unknown = requested - available
+        if unknown:
+            raise ValueError(f"Unknown location IDs: {', '.join(sorted(unknown))}")
+        configured_locations = tuple(
+            item for item in registry.locations if item.location_id in requested
+        )
+        if not configured_locations:
+            raise ValueError("At least one location ID is required for forecast ingestion")
+    for configured in configured_locations:
         location = _location(registry, configured)
         query = SourceQuery(location, origin_utc, end, FORECAST_VARIABLES)
         try:

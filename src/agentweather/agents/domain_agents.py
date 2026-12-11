@@ -49,6 +49,7 @@ def forecast_agent_node(
             origin_utc=origin,
             run_id=run_id,
             fetch_live=True,
+            location_ids=tuple(state.get("location_ids", [])) or None,
         )
         status = "complete" if summary["unavailable_count"] == 0 else "partial"
     except Exception as exc:
@@ -191,7 +192,11 @@ def report_agent_node(state: AgentWeatherState, settings: ProjectSettings) -> Ag
             "report_time_utc": datetime.now(UTC).isoformat(),
             "target_time_utc": state.get("target_time_utc"),
             "generation_mode": "deterministic_template",
-            "headline": "Karachi forecast summary",
+            "headline": (
+                f"{sections[0]['location_name']} weather forecast summary"
+                if len(sections) == 1
+                else "Karachi forecast summary"
+            ),
             "summary": (
                 f"{len(available)} of {len(selected)} recorded metric points are available. "
                 f"{len(alerts)} stored alert records are referenced."

@@ -61,14 +61,25 @@ with left:
 
 with right:
     st.subheader("Latest report")
-    reports = events(str(settings.database_path), "report", 1)
-    if reports:
-        report = reports[0]["payload"]
+    reports = events(str(settings.database_path), "report", 100)
+    report_event = next(
+        (
+            item
+            for item in reports
+            if any(
+                section.get("location_id") == area_id
+                for section in item.get("payload", {}).get("sections", [])
+            )
+        ),
+        None,
+    )
+    if report_event:
+        report = report_event["payload"]
         st.markdown(f"**{report.get('headline', 'Weather report')}**")
         st.write(report.get("summary", "No report summary is available."))
         st.caption(f"Generation mode: {report.get('generation_mode', 'unknown')}")
     else:
-        st.info("No report has been generated yet.")
+        st.info("A report for this area will be saved when you select it in the sidebar.")
 
 st.divider()
 st.caption(

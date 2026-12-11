@@ -2,7 +2,7 @@
 
 AgentWeather is a local-first, provenance-aware 24-hour weather forecasting system for five Karachi areas. It includes weather ingestion, time-safe feature generation, model comparison, a forecast ledger, deterministic LangGraph agents, drift safeguards, and an interactive Streamlit dashboard.
 
-The system is a local development and presentation build. It does not claim station-verified AQI, live model performance, or durable production hosting. The dashboard shows modeled CAMS Global AQI estimates and clearly distinguishes them from station readings. See [Project Progress](docs/project_management/PROJECT_PROGRESS.md) for the remaining external gates.
+The [public presentation demo](https://agent-based-weather-forecasting-bx8whwzq6lbkmipixp4xrj.streamlit.app/) runs on Streamlit Community Cloud from `main`. It does not claim station-verified AQI, live model performance, or durable production hosting. The dashboard shows modeled CAMS Global AQI estimates and clearly distinguishes them from station readings. See [Project Progress](docs/project_management/PROJECT_PROGRESS.md) for the remaining external gates.
 
 ## Project scope
 
@@ -160,9 +160,9 @@ The dashboard reads SQLite for display. Changing the selected area fetches and s
 
 ## Public demo deployment
 
-The dashboard entry point is dashboard/streamlit_app.py. The repository includes pyproject.toml and uv.lock for deployment dependencies. The current dashboard does not require OpenAQ, Groq, or Hopsworks credentials.
+The dashboard entry point is `dashboard/streamlit_app.py`. The [public demo](https://agent-based-weather-forecasting-bx8whwzq6lbkmipixp4xrj.streamlit.app/) deploys the `main` branch on Streamlit Community Cloud. The repository includes `pyproject.toml` and `uv.lock` for deployment dependencies. The dashboard does not require OpenAQ, Groq, or Hopsworks credentials; it fetches weather forecasts from Open-Meteo when an area is selected or refreshed.
 
-Streamlit Community Cloud is the selected presentation host. Its local filesystem is not durable, so SQLite forecasts and workflow state may be lost when the app is restarted or rebuilt. This deployment is a public demo; durable shared storage, scheduled ingestion, and production hosting are not configured.
+This is a public presentation demo. Streamlit Community Cloud local storage is not durable, so SQLite forecasts and workflow state may be lost when the app is restarted or rebuilt ([storage guidance](https://docs.streamlit.io/develop/concepts/connections/connecting-to-data)). Durable shared storage, scheduled ingestion, and production hosting are not configured. Review Open-Meteo's current terms for the intended use before any commercial deployment.
 
 ## Verification
 

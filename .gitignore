@@ -23,6 +23,7 @@ data/
 artifacts/
 model-artifacts/
 aqi-source-probe.json
+aqi-sensor-history-probe.json
 *.sqlite
 *.sqlite3
 *.db

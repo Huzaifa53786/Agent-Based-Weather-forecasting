@@ -13,7 +13,7 @@ from agentweather.config import ProjectSettings, load_location_registry
 from agentweather.domain import Location, SourceQuery
 from agentweather.errors import SourceFetchError
 from agentweather.sources.open_meteo import OpenMeteoWeatherAdapter
-from agentweather.sources.openaq import OpenAQCatalogAdapter
+from agentweather.sources.openaq import OpenAQCatalogAdapter, OpenAQSensorHistoryProbe
 
 _FORECAST_VARIABLES = (
     "temperature_c",
@@ -53,6 +53,13 @@ def _parse_search_radius(value: str) -> int:
     return radius_m
 
 
+def _parse_candidate_location(value: str) -> tuple[str, int]:
+    area_id, separator, location_id_text = value.partition("=")
+    if not separator or not area_id.strip() or not location_id_text.isdecimal():
+        raise argparse.ArgumentTypeError("Use AREA_ID=OPENAQ_LOCATION_ID")
+    return area_id.strip(), int(location_id_text)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agentweather")
     parser.add_argument("--version", action="version", version=f"AgentWeather {__version__}")
@@ -75,6 +82,20 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="catalog search radius in meters; this is not a station approval threshold",
     )
+    history_parser = subparsers.add_parser(
+        "aqi-sensor-history-probe",
+        help="summarize hourly PM2.5 coverage and gaps for selected OpenAQ locations",
+    )
+    history_parser.add_argument(
+        "--candidate",
+        action="append",
+        type=_parse_candidate_location,
+        required=True,
+        metavar="AREA_ID=LOCATION_ID",
+        help="provisional area and OpenAQ location ID; repeat for each candidate",
+    )
+    history_parser.add_argument("--start", type=_parse_utc_datetime, required=True)
+    history_parser.add_argument("--end", type=_parse_utc_datetime, required=True)
     return parser
 
 
@@ -215,6 +236,78 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "search_radius_m": args.radius_m,
                     "station_approval_threshold_m": None,
                     "result_type": "catalog_candidates_only",
+                    "results": results,
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
+        return 0
+    if args.command == "aqi-sensor-history-probe":
+        if args.end <= args.start:
+            print("Query error: --end must be later than --start")
+            return 2
+        if any(
+            (value.minute, value.second, value.microsecond) != (0, 0, 0)
+            for value in (args.start, args.end)
+        ):
+            print("Query error: --start and --end must align to whole UTC hours")
+            return 2
+        if args.end - args.start > timedelta(days=366 * 5):
+            print("Query error: the requested history window cannot exceed five years")
+            return 2
+        location_ids = [location_id for _, location_id in args.candidate]
+        if len(location_ids) != len(set(location_ids)):
+            print("Query error: each OpenAQ location ID may be listed only once")
+            return 2
+
+        try:
+            settings = ProjectSettings.from_environment()
+            if settings.openaq_api_key is None:
+                print("OpenAQ source error: OPENAQ_API_KEY is not set")
+                return 2
+        except ValueError as exc:
+            print(f"Configuration error: {exc}")
+            return 2
+
+        adapter = OpenAQSensorHistoryProbe(settings.openaq_api_key)
+        results = []
+        try:
+            for area_id, location_id in args.candidate:
+                sensors = adapter.list_pm25_sensors(location_id)
+                sensor_results = []
+                for sensor in sensors:
+                    coverage = adapter.probe_hourly_coverage(
+                        sensor,
+                        start_utc=args.start,
+                        end_utc=args.end,
+                    )
+                    sensor_results.append(
+                        {
+                            "sensor": asdict(sensor),
+                            "hourly_coverage": asdict(coverage),
+                        }
+                    )
+                results.append(
+                    {
+                        "target_area_id": area_id,
+                        "location_id": location_id,
+                        "pm25_sensor_count": len(sensors),
+                        "sensors": sensor_results,
+                    }
+                )
+        except (SourceFetchError, ValueError) as exc:
+            print(f"OpenAQ source error: {exc}")
+            return 1
+
+        print(
+            json.dumps(
+                {
+                    "source_id": "openaq",
+                    "result_type": "hourly_coverage_summary_only",
+                    "requested_start_utc": args.start.isoformat(),
+                    "requested_end_utc_exclusive": args.end.isoformat(),
+                    "raw_measurement_values_printed": False,
                     "results": results,
                 },
                 indent=2,

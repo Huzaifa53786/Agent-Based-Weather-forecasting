@@ -56,6 +56,8 @@ Across the 58 unique locations, the API license metadata reports 56 CC BY 4.0, o
 
 The five table entries have catalog histories from approximately 8 to 18 months, short of the five-year weather backfill target. Catalog first/last timestamps do not establish continuous hourly history or missingness; the probe did not request measurements. The 25 km search radius is only the query radius and does not become a station-to-area threshold. No production AQI source or label is approved from this capture. Current source coverage is PM2.5-led: an EPA-method PM2.5 sub-index may be possible after measurement validation and policy approval, while the capture does not support a complete multi-pollutant AQI track.
 
+The repository now includes `agentweather aqi-sensor-history-probe` to compare hourly history for these candidates. It requests precomputed hourly data, computes coverage and gap summaries in memory, and prints no measurement values. The probe has not yet been run against the live API in this session; a local run should be attached for review before station selection or model training.
+
 ## Evidence required to approve a station map
 
 For each of the five configured locations, the source probe must record:

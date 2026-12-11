@@ -42,6 +42,23 @@ uv run agentweather aqi-source-probe --radius-m 25000
 
 This read-only command reports candidate coordinates, distance, provider, owner, sensor parameters, reporting span, and license permissions/attribution metadata. The OpenAQ API allows a search radius up to 25 km; that broad catalog radius is not an approved station-to-area assignment threshold. The command does not fetch measurements, approve stations, or save results. It requires `OPENAQ_API_KEY` in the ignored local `.env` or process environment.
 
+To inspect hourly PM2.5 coverage for the provisional five-area candidates and the Malir alternative, run:
+
+```powershell
+uv run agentweather aqi-sensor-history-probe `
+  --candidate clifton_beach=4815820 `
+  --candidate saddar=4804767 `
+  --candidate north_nazimabad=4808325 `
+  --candidate malir_airport=6346774 `
+  --candidate malir_airport=4838712 `
+  --candidate kemari=6135449 `
+  --start 2025-06-20T00:00:00Z `
+  --end 2026-12-11T00:00:00Z |
+  Set-Content -Encoding utf8 aqi-sensor-history-probe.json
+```
+
+This command requests precomputed hourly data in UTC, then emits only counts, gap lengths, monthly coverage, flag counts, and within-hour sample completeness. It does not print measurement values or write raw measurements; the JSON summary file is ignored by Git. Queries are paged in calendar-year chunks and paced to fit OpenAQ's general API rate limit. The requested end is exclusive. No distance or freshness threshold is applied, and these candidates remain unapproved pending owner review.
+
 Configuration is read from environment variables and `config/locations.toml`. Copy `.env.example` to `.env` only when you need local secrets, then run commands with `uv run --env-file .env ...`. Never commit `.env` or place credentials in source files, logs, or issue reports.
 
 ## Quality checks

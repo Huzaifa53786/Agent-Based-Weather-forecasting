@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | LLD-001 |
-| Version | 2.1 |
+| Version | 2.2 |
 | Status | Approved |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -241,7 +241,7 @@ OpenAQ is the first candidate for pollutant observations because its API require
 
 The implemented `OpenAQCatalogAdapter` is a metadata-only discovery client. `agentweather aqi-source-probe --radius-m N` queries `/v3/locations` for each configured area in Pakistan, follows result pages, and looks up each unique `/v3/licenses/{id}` record. It reports candidate coordinates and provider/owner, distance, sensor parameter names/units, first/last catalog timestamps, license permissions, and attribution. It requires `OPENAQ_API_KEY`, never requests measurement endpoints, and does not persist results. `N` is an explicit search radius (1–25,000 m); it is not a station assignment threshold. Results remain candidates until the owner approves a versioned area-mapping and coverage policy and sensor-level history/missingness are checked.
 
-`OpenAQSensorHistoryProbe` supports that next check. `agentweather aqi-sensor-history-probe` accepts repeated `--candidate AREA_ID=LOCATION_ID` arguments and a UTC hour-aligned half-open time range. For each location, it queries `/v3/locations/{id}/sensors`, selects PM2.5 sensors, and pages `/v3/sensors/{sensor_id}/hours` at up to 1,000 rows per page. It reads the hourly bucket start from `period.datetimeFrom.utc`, with a top-level `datetimeFrom.utc` fallback for response variants. It splits requests by calendar year and waits at least 1.05 seconds between request starts to stay within OpenAQ's general free-key rate limit. The probe aggregates observed/missing hourly buckets, null-value and duplicate rows, flagged hours, longest gaps, monthly coverage, and sub-hour sample completeness. Hourly values are processed in memory only; output contains summary metrics, not values, and is not persisted by the CLI. This is an exploratory coverage report, not source approval or EPA completeness validation.
+`OpenAQSensorHistoryProbe` supports that next check. `agentweather aqi-sensor-history-probe` accepts repeated `--candidate AREA_ID=LOCATION_ID` arguments and a UTC hour-aligned half-open time range. For each location, it queries `/v3/locations/{id}/sensors`, selects PM2.5 sensors, and pages `/v3/sensors/{sensor_id}/hours` at up to 1,000 rows per page. It reads the hourly bucket start from `period.datetimeFrom.utc`, with a top-level `datetimeFrom.utc` fallback for response variants. It splits requests by calendar year and waits at least 1.05 seconds between request starts to stay within OpenAQ's general free-key rate limit. Transient HTTP 429 and 5xx responses are retried up to two times, honoring a numeric `Retry-After` value up to 10 seconds. Remaining per-location or per-sensor failures are recorded in the JSON `errors` array while other candidates continue; HTTP 401/403 stops further requests. The probe aggregates observed/missing hourly buckets, null-value and duplicate rows, flagged hours, longest gaps, monthly coverage, and sub-hour sample completeness. Hourly values are processed in memory only; output contains summary metrics, not values, and is not persisted by the CLI. This is an exploratory coverage report, not source approval or EPA completeness validation.
 
 Transport errors report the endpoint path and a safe category (timeout, DNS, TLS, reset/refused, or general connection failure). They do not include request headers, credentials, or raw provider error bodies.
 
@@ -768,3 +768,4 @@ All web references accessed 2026-12-11.
 | 1.9 | 2026-12-11 | AgentWeather Engineering Team | Pin the current May 2026 EPA AQI guidance and clarify complete-hour windows as a conservative project policy. |
 | 2.0 | 2026-12-11 | AgentWeather Engineering Team | Preserve source/station provenance through pollutant windows and require it for combined AQI estimates by default. |
 | 2.1 | 2026-12-11 | AgentWeather Engineering Team | Load ignored local .env values for CLI configuration, with process environment values taking precedence. |
+| 2.2 | 2026-12-11 | AgentWeather Engineering Team | Retry transient OpenAQ HTTP failures and preserve partial sensor-history results when candidate endpoints fail. |

@@ -25,6 +25,17 @@ _MAX_HISTORY_PAGES = 50
 _HISTORY_CHUNK_DAYS = 365
 _MAX_HISTORY_DAYS = 366 * 5
 _MIN_HISTORY_REQUEST_INTERVAL_SECONDS = 1.05
+_TRANSIENT_HTTP_STATUSES = {429, 500, 502, 503, 504}
+_HTTP_RETRY_DELAYS_SECONDS = (1.0, 2.0)
+
+
+class OpenAQHTTPError(SourceFetchError):
+    """An OpenAQ HTTP failure with safe status and endpoint metadata."""
+
+    def __init__(self, status_code: int, path: str) -> None:
+        self.status_code = status_code
+        self.path = path
+        super().__init__(f"OpenAQ API returned HTTP {status_code} for {path}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,15 +160,23 @@ class _OpenAQClient:
             url,
             headers={"Accept": "application/json", "X-API-Key": self._api_key},
         )
-        try:
-            with urlopen(request, timeout=self.timeout_seconds) as response:
-                body = response.read(_MAX_RESPONSE_BYTES + 1)
-        except HTTPError as exc:
-            raise SourceFetchError(f"OpenAQ API returned HTTP {exc.code} for {path}") from None
-        except (TimeoutError, URLError, OSError) as exc:
-            reason = exc.reason if isinstance(exc, URLError) else exc
-            issue = self._network_issue(reason)
-            raise SourceFetchError(f"OpenAQ API request to {path} failed: {issue}") from None
+        for attempt in range(len(_HTTP_RETRY_DELAYS_SECONDS) + 1):
+            try:
+                with urlopen(request, timeout=self.timeout_seconds) as response:
+                    body = response.read(_MAX_RESPONSE_BYTES + 1)
+                break
+            except HTTPError as exc:
+                if exc.code not in _TRANSIENT_HTTP_STATUSES or attempt == len(
+                    _HTTP_RETRY_DELAYS_SECONDS
+                ):
+                    raise OpenAQHTTPError(exc.code, path) from None
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                exc.close()
+                time.sleep(self._retry_delay(attempt, retry_after))
+            except (TimeoutError, URLError, OSError) as exc:
+                reason = exc.reason if isinstance(exc, URLError) else exc
+                issue = self._network_issue(reason)
+                raise SourceFetchError(f"OpenAQ API request to {path} failed: {issue}") from None
 
         if len(body) > _MAX_RESPONSE_BYTES:
             raise SourceFetchError("OpenAQ API response exceeded the configured size limit")
@@ -168,6 +187,15 @@ class _OpenAQClient:
         if not isinstance(payload, dict):
             raise SourceFetchError("OpenAQ API returned an invalid JSON object")
         return payload
+
+    @staticmethod
+    def _retry_delay(attempt: int, retry_after: str | None) -> float:
+        if retry_after is not None:
+            try:
+                return min(max(float(retry_after), 0.0), 10.0)
+            except ValueError:
+                pass
+        return _HTTP_RETRY_DELAYS_SECONDS[attempt]
 
     @staticmethod
     def _network_issue(reason: Any) -> str:

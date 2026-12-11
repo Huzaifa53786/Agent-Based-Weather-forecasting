@@ -13,7 +13,11 @@ from agentweather.config import ProjectSettings, load_location_registry
 from agentweather.domain import Location, SourceQuery
 from agentweather.errors import SourceFetchError
 from agentweather.sources.open_meteo import OpenMeteoWeatherAdapter
-from agentweather.sources.openaq import OpenAQCatalogAdapter, OpenAQSensorHistoryProbe
+from agentweather.sources.openaq import (
+    OpenAQCatalogAdapter,
+    OpenAQHTTPError,
+    OpenAQSensorHistoryProbe,
+)
 
 _FORECAST_VARIABLES = (
     "temperature_c",
@@ -272,47 +276,86 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         adapter = OpenAQSensorHistoryProbe(settings.openaq_api_key)
         results = []
-        try:
-            for area_id, location_id in args.candidate:
+        errors = []
+        authorization_failed = False
+        for area_id, location_id in args.candidate:
+            candidate_error_start = len(errors)
+            sensor_discovery_failed = False
+            try:
                 sensors = adapter.list_pm25_sensors(location_id)
-                sensor_results = []
-                for sensor in sensors:
-                    coverage = adapter.probe_hourly_coverage(
-                        sensor,
-                        start_utc=args.start,
-                        end_utc=args.end,
-                    )
-                    sensor_results.append(
-                        {
-                            "sensor": asdict(sensor),
-                            "hourly_coverage": asdict(coverage),
-                        }
-                    )
-                results.append(
+            except SourceFetchError as exc:
+                sensors = []
+                sensor_discovery_failed = True
+                errors.append(
                     {
                         "target_area_id": area_id,
                         "location_id": location_id,
-                        "pm25_sensor_count": len(sensors),
-                        "sensors": sensor_results,
+                        "error": str(exc),
                     }
                 )
-        except (SourceFetchError, ValueError) as exc:
-            print(f"OpenAQ source error: {exc}")
-            return 1
+                if isinstance(exc, OpenAQHTTPError) and exc.status_code in (401, 403):
+                    authorization_failed = True
+
+            sensor_results = []
+            if not authorization_failed and not sensor_discovery_failed:
+                for sensor in sensors:
+                    try:
+                        coverage = adapter.probe_hourly_coverage(
+                            sensor,
+                            start_utc=args.start,
+                            end_utc=args.end,
+                        )
+                    except SourceFetchError as exc:
+                        errors.append(
+                            {
+                                "target_area_id": area_id,
+                                "location_id": location_id,
+                                "sensor_id": sensor.sensor_id,
+                                "error": str(exc),
+                            }
+                        )
+                        if isinstance(exc, OpenAQHTTPError) and exc.status_code in (401, 403):
+                            authorization_failed = True
+                            break
+                    else:
+                        sensor_results.append(
+                            {
+                                "sensor": asdict(sensor),
+                                "hourly_coverage": asdict(coverage),
+                            }
+                        )
+
+            results.append(
+                {
+                    "target_area_id": area_id,
+                    "location_id": location_id,
+                    "status": ("partial" if len(errors) > candidate_error_start else "complete"),
+                    "sensor_discovery_status": "failed" if sensor_discovery_failed else "complete",
+                    "pm25_sensor_count": None if sensor_discovery_failed else len(sensors),
+                    "sensors": sensor_results,
+                }
+            )
+            if authorization_failed:
+                break
 
         print(
             json.dumps(
                 {
                     "source_id": "openaq",
                     "result_type": "hourly_coverage_summary_only",
+                    "status": "partial" if errors else "complete",
                     "requested_start_utc": args.start.isoformat(),
                     "requested_end_utc_exclusive": args.end.isoformat(),
                     "raw_measurement_values_printed": False,
                     "results": results,
+                    "errors": errors,
                 },
                 indent=2,
                 sort_keys=True,
             )
         )
-        return 0
+        successful_discoveries = sum(
+            result["sensor_discovery_status"] == "complete" for result in results
+        )
+        return 1 if authorization_failed or not successful_discoveries else 0
     return 2

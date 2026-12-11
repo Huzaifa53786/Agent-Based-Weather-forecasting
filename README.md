@@ -57,7 +57,7 @@ uv run agentweather aqi-sensor-history-probe `
   Set-Content -Encoding utf8 aqi-sensor-history-probe.json
 ```
 
-This command requests precomputed hourly data in UTC, then emits only counts, gap lengths, monthly coverage, flag counts, and within-hour sample completeness. It does not print measurement values or write raw measurements; the JSON summary file is ignored by Git. Queries are paged in calendar-year chunks and paced to fit OpenAQ's general API rate limit. The requested end is exclusive. No distance or freshness threshold is applied, and these candidates remain unapproved pending owner review.
+This command requests precomputed hourly data in UTC, then emits only counts, gap lengths, monthly coverage, flag counts, and within-hour sample completeness. It does not print measurement values or write raw measurements; the JSON summary file is ignored by Git. Queries are paged in calendar-year chunks and paced to fit OpenAQ's general API rate limit. Transient HTTP 429 and 5xx responses receive up to two retries. If a candidate or sensor still fails, the command continues and records the failure in the JSON `errors` array; the report's `status` is `partial`. HTTP 401/403 stops further requests. The requested end is exclusive. No distance or freshness threshold is applied, and these candidates remain unapproved pending owner review.
 
 Configuration is read from environment variables and `config/locations.toml`. Copy `.env.example` to `.env` only when you need local secrets, then run commands with `uv run --env-file .env ...`. Never commit `.env` or place credentials in source files, logs, or issue reports.
 

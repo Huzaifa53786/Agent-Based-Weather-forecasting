@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Document ID | PP-001 |
-| Version | 2.7 |
+| Version | 2.8 |
 | Status | Approved |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
@@ -37,7 +37,7 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | Implementation 4 | OpenAQ catalog and license metadata probe | Complete | [OpenAQ catalog adapter](../../src/agentweather/sources/openaq.py), [CLI](../../src/agentweather/cli.py), [README](../../README.md), [LLD](../design/LLD.md), and [five-area catalog review](AQI_SOURCE_DISCOVERY.md) | Syntax compilation, Ruff lint/format, and `git diff --check`; no tests; user supplied a five-area metadata capture with 284 area rows and 58 unique locations | Candidates remain unapproved; hourly measurement coverage and upstream license authority have not been verified | Add a sensor-history and missingness probe for the provisional shortlist |
 | Implementation 3 | EPA windows, pollutant sub-indices, and policy-gated overall index | In Progress | [AQI calculations](../../src/agentweather/aqi.py), [LLD](../design/LLD.md) v2.0, [source discovery](AQI_SOURCE_DISCOVERY.md), [AQI method config](../../src/agentweather/config.py) | Syntax compilation passes; tests not added or run | The catalog shows PM2.5 coverage but no listed gaseous pollutants; no hourly completeness or pollutant policy has been verified | Run the hourly history probe and settle the station assignment and partial-pollutant policy |
 | Implementation 4 | OpenAQ catalog and license metadata probe | Complete | [OpenAQ catalog adapter](../../src/agentweather/sources/openaq.py), [CLI](../../src/agentweather/cli.py), [README](../../README.md), [LLD](../design/LLD.md), and [five-area catalog review](AQI_SOURCE_DISCOVERY.md) | Syntax compilation, Ruff lint/format, and `git diff --check`; no tests; user supplied a five-area metadata capture with 284 area rows and 58 unique locations | Candidates remain unapproved; hourly measurement coverage and upstream license authority have not been verified | Continue with sensor history for provisional candidates |
-| Implementation 5 | OpenAQ hourly history, missingness, and sub-hour completeness probe | Complete | [OpenAQ history probe](../../src/agentweather/sources/openaq.py), [CLI](../../src/agentweather/cli.py), [README](../../README.md), and [LLD](../design/LLD.md) | Syntax compilation, Ruff lint/format, and `git diff --check`; no tests or live measurement requests from this session | Local run is required to obtain hourly coverage; results remain exploratory and do not approve stations | Run `uv run agentweather aqi-sensor-history-probe` for the listed provisional candidates and attach the summary JSON |
+| Implementation 5 | OpenAQ hourly history, missingness, and sub-hour completeness probe | Complete | [OpenAQ history probe](../../src/agentweather/sources/openaq.py), [CLI](../../src/agentweather/cli.py), [README](../../README.md), and [LLD](../design/LLD.md) | Syntax compilation, Ruff lint/format, and `git diff --check`; no tests or live measurement requests from this session | User's local run reached a network error; the CLI now reports endpoint and error category without secrets | Rerun and share the safe endpoint/error category; diagnose local DNS, TLS, timeout, or connection failure |
 
 ## 3. Current Constraints
 
@@ -85,3 +85,4 @@ Track documentation phase status, files, verification evidence, issues, dependen
 | 2.5 | 2026-12-11 | AgentWeather Engineering Team | Compare a full five-area catalog capture, record provisional nearest-current leads, and keep AQI production gated on hourly coverage, rights, and pollutant policy. |
 | 2.6 | 2026-12-11 | AgentWeather Engineering Team | Add a rate-paced OpenAQ hourly history probe that reports gaps and coverage metrics without printing or storing measurement values. |
 | 2.7 | 2026-12-11 | AgentWeather Engineering Team | Handle the OpenAQ hourly response timestamp nested under `period.datetimeFrom`. |
+| 2.8 | 2026-12-11 | AgentWeather Engineering Team | Improve safe OpenAQ network diagnostics with endpoint path and categorized transport failures. |

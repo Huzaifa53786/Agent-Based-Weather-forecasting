@@ -243,6 +243,8 @@ The implemented `OpenAQCatalogAdapter` is a metadata-only discovery client. `age
 
 `OpenAQSensorHistoryProbe` supports that next check. `agentweather aqi-sensor-history-probe` accepts repeated `--candidate AREA_ID=LOCATION_ID` arguments and a UTC hour-aligned half-open time range. For each location, it queries `/v3/locations/{id}/sensors`, selects PM2.5 sensors, and pages `/v3/sensors/{sensor_id}/hours` at up to 1,000 rows per page. It reads the hourly bucket start from `period.datetimeFrom.utc`, with a top-level `datetimeFrom.utc` fallback for response variants. It splits requests by calendar year and waits at least 1.05 seconds between request starts to stay within OpenAQ's general free-key rate limit. The probe aggregates observed/missing hourly buckets, null-value and duplicate rows, flagged hours, longest gaps, monthly coverage, and sub-hour sample completeness. Hourly values are processed in memory only; output contains summary metrics, not values, and is not persisted by the CLI. This is an exploratory coverage report, not source approval or EPA completeness validation.
 
+Transport errors report the endpoint path and a safe category (timeout, DNS, TLS, reset/refused, or general connection failure). They do not include request headers, credentials, or raw provider error bodies.
+
 ### 5.2 Ingestion procedure
 
 1. Create an execution ID and expected UTC interval.

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import socket
+import ssl
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -151,9 +153,11 @@ class _OpenAQClient:
             with urlopen(request, timeout=self.timeout_seconds) as response:
                 body = response.read(_MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
-            raise SourceFetchError(f"OpenAQ API returned HTTP {exc.code}") from None
-        except (TimeoutError, URLError, OSError):
-            raise SourceFetchError("OpenAQ API request failed due to a network error") from None
+            raise SourceFetchError(f"OpenAQ API returned HTTP {exc.code} for {path}") from None
+        except (TimeoutError, URLError, OSError) as exc:
+            reason = exc.reason if isinstance(exc, URLError) else exc
+            issue = self._network_issue(reason)
+            raise SourceFetchError(f"OpenAQ API request to {path} failed: {issue}") from None
 
         if len(body) > _MAX_RESPONSE_BYTES:
             raise SourceFetchError("OpenAQ API response exceeded the configured size limit")
@@ -164,6 +168,30 @@ class _OpenAQClient:
         if not isinstance(payload, dict):
             raise SourceFetchError("OpenAQ API returned an invalid JSON object")
         return payload
+
+    @staticmethod
+    def _network_issue(reason: Any) -> str:
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            return "timed out"
+        if isinstance(reason, socket.gaierror):
+            return "DNS lookup failed"
+        if isinstance(reason, ssl.SSLError):
+            return "TLS/SSL handshake failed"
+        if isinstance(reason, ConnectionResetError):
+            return "connection was reset"
+        if isinstance(reason, ConnectionRefusedError):
+            return "connection was refused"
+        if isinstance(reason, str):
+            normalized = reason.casefold()
+            if "getaddrinfo" in normalized or "name resolution" in normalized:
+                return "DNS lookup failed"
+            if "timed out" in normalized or "timeout" in normalized:
+                return "timed out"
+            if "ssl" in normalized or "tls" in normalized:
+                return "TLS/SSL handshake failed"
+            if "refused" in normalized:
+                return "connection was refused"
+        return "connection error"
 
     @staticmethod
     def _require_object(value: Any, label: str) -> dict[str, Any]:

@@ -337,8 +337,7 @@ def _weather_summary_paragraph(
         source_offset = provenance.get("target_offset_minutes", 0)
         step_text = "nearest CAMS step " if source_offset else ""
         sentence += (
-            f" The {step_text}modeled U.S. AQI is {index} "
-            f"({_aqi_category(index)}{driver_text})."
+            f" The {step_text}modeled U.S. AQI is {index} ({_aqi_category(index)}{driver_text})."
         )
     else:
         sentence += " A U.S. AQI estimate was unavailable for this target."

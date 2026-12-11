@@ -5,14 +5,14 @@
 | Field | Value |
 |---|---|
 | Document ID | AQI-SD-001 |
-| Version | 1.2 |
-| Status | Five-area catalog capture reviewed; source approval pending |
+| Version | 1.3 |
+| Status | Five-area catalog and owner-run hourly coverage reviewed; source approval pending |
 | Date | 2026-12-11 |
 | Prepared by | AgentWeather Engineering Team |
 
 ## Purpose
 
-Record what public source listings currently show for Karachi pollutant observations and decide whether any source is ready for AQI label generation. This is a public catalog review only; no measurement archive was downloaded or treated as training data.
+Record what public source listings and owner-run hourly coverage summaries show for Karachi pollutant observations and decide whether any source is ready for AQI label generation. No measurement archive was downloaded or treated as training data.
 
 ## Public OpenAQ candidates reviewed
 
@@ -54,9 +54,24 @@ These are **provisional review leads, not approved station assignments**. The Ma
 
 Across the 58 unique locations, the API license metadata reports 56 CC BY 4.0, one U.S. Public Domain, and one CC0 1.0 listing. All five table leads are listed as CC BY 4.0 with attribution required; CC BY 4.0 permits sharing and adaptation with credit and an indication of changes. This catalog metadata is not independent confirmation that the provider has authority to license every observation. Confirm upstream rights and exact attribution before retention or redistribution. See the [OpenAQ license resource](https://docs.openaq.org/resources/licenses) and [CC BY 4.0 deed](https://creativecommons.org/licenses/by/4.0/).
 
-The five table entries have catalog histories from approximately 8 to 18 months, short of the five-year weather backfill target. Catalog first/last timestamps do not establish continuous hourly history or missingness; the probe did not request measurements. The 25 km search radius is only the query radius and does not become a station-to-area threshold. No production AQI source or label is approved from this capture. Current source coverage is PM2.5-led: an EPA-method PM2.5 sub-index may be possible after measurement validation and policy approval, while the capture does not support a complete multi-pollutant AQI track.
+The five table entries have catalog histories from approximately 8 to 18 months, short of the five-year weather backfill target. Catalog first/last timestamps do not establish continuous hourly history or missingness. The 25 km search radius is only the query radius and does not become a station-to-area threshold. No production AQI source or label is approved from this capture. Current source coverage is PM2.5-led: an EPA-method PM2.5 sub-index may be possible after measurement validation and policy approval, while the capture does not support a complete multi-pollutant AQI track.
 
-The repository now includes `agentweather aqi-sensor-history-probe` to compare hourly history for these candidates. It requests precomputed hourly data, computes coverage and gap summaries in memory, and prints no measurement values. The probe has not yet been run against the live API in this session; a local run should be attached for review before station selection or model training.
+The repository includes `agentweather aqi-sensor-history-probe` to compare hourly history for these candidates. It requests precomputed hourly data, computes coverage and gap summaries in memory, and prints no measurement values.
+
+## Owner-run sensor-history probe
+
+The owner supplied a summary-only probe output on 2026-12-11 for the half-open interval 2025-06-20 00:00 UTC to 2026-12-11 00:00 UTC (12,936 expected hours). Four candidates returned a PM2.5 sensor history. Two sensor-list requests returned HTTP 500 after the client retries; those failures are listed separately and do not erase the successful results.
+
+| Target area | Location / sensor | Observed hours | Coverage | Longest missing run | Missing runs | First–last observed hour UTC |
+|---|---|---:|---:|---:|---:|---|
+| Clifton Beach | 4815820 / 13388480 | 5,557 / 12,936 | 42.958% | 6,399 h | 56 | 2025-06-21 09:00 – 2026-03-19 08:00 |
+| Saddar | 4804767 / 13378900 | 4,820 / 12,936 | 37.260% | 6,602 h | 68 | 2025-06-20 09:00 – 2026-12-10 23:00 |
+| North Nazimabad | 4808325 / 13381251 | 6,615 / 12,936 | 51.136% | 2,662 h | 86 | 2025-06-20 15:00 – 2026-12-10 23:00 |
+| Malir / Jinnah Airport (alternate) | 4838712 / 13408226 | 10,166 / 12,936 | 78.587% | 1,087 h | 118 | 2025-06-23 15:00 – 2026-12-10 23:00 |
+
+The location metadata endpoint failed for Malir candidate 6346774 and Kemari candidate 6135449 with HTTP 500, so neither has sensor-level history in this capture. All four returned sensors report zero duplicate and flagged hours and 100% sub-hour sample completeness; that field does not remove the missing-hour gaps shown above. The Clifton PM2.5 sensor metadata ends at 2026-03-19 even though the location-level catalog entry was recently updated, so the location timestamp must not be mistaken for current PM2.5 coverage.
+
+**Coverage decision:** Malir alternate 4838712 is the strongest provisional history candidate by aggregate coverage, but it still misses 21.413% of requested hours and has a 1,087-hour gap. None of the returned histories provides continuous coverage for the full interval. These are screening results only; daily complete-window availability has not been calculated, and no station assignment, AQI label source, or training dataset is approved. Review the physical-area mapping, upstream rights/attribution, and daily-window coverage before selecting a source.
 
 ## Evidence required to approve a station map
 
@@ -81,3 +96,10 @@ All web references accessed 2026-12-11.
 6. OpenAQ, [v3 API overview](https://docs.openaq.org/api), [API key](https://docs.openaq.org/using-the-api/api-key), and [license resource](https://docs.openaq.org/resources/licenses).
 7. OpenAQ, [anonymous AWS archive access](https://docs.openaq.org/aws/quick-start).
 8. Owner-run OpenAQ catalog probe output pasted into the project chat on 2026-12-11; full five-area metadata capture, no measurement data.
+9. Owner-run OpenAQ hourly coverage summary pasted into the project chat on 2026-12-11; four sensor summaries and two HTTP 500 endpoint errors, no measurement values.
+
+## Revision History
+
+| Version | Date | Change |
+|---|---|---|
+| 1.3 | 2026-12-11 | Add owner-run PM2.5 history coverage and gap findings; keep source approval gated. |
